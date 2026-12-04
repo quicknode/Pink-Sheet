@@ -30,15 +30,24 @@ npm run dev              # server on :8790, web on :5190
 
 Without `ROBINHOOD_RPC` the server uses Quicknode's docs demo endpoint, which has no add-ons and is rate limited. Enable the **Stock Token API** add-on on your endpoint for full corporate action history, Robinhood-matched action types, finality estimates, and USD valuations for every token. Enable the **Explorer API** add-on for full transfer history in Wallet.
 
-## Data sources
+## Data sources (Quicknode first)
 
 | Need | Source |
 |---|---|
-| Token list, names, trading capabilities | Robinhood asset API |
-| Chainlink feed addresses | Chainlink reference directory for Robinhood Chain, overlaid by `qn_getStockTokens` |
-| Balances, oracle health, corporate actions, finality | Stock Token API (`qn_*`), with raw-RPC fallbacks |
-| Transfers | `eth_getLogs` over all stock token contracts, every head |
-| Morpho markets and borrowers | Morpho REST API (`/v0/blue/markets`) and the Morpho Blue GraphQL index |
-| Simulation and tracing | `eth_simulateV1`, `debug_traceCall` (prestateTracer, callTracer) |
+| Token list, names, multipliers, trading capabilities, feed addresses | Stock Token API `qn_getStockTokens` (fallback: Robinhood asset list plus contract reads; Chainlink's directory adds the 24/7 feeds) |
+| Balances, oracle health, corporate actions, finality | Stock Token API `qn_getStockTokenBalances`, `qn_getOracleHealth`, `qn_getCorporateActions`, `qn_getTransactionFinality` (fallbacks: multicall, feed reads, ERC-7201 storage, safe and finalized tags) |
+| Wallet transfer history | Explorer API `qn_getAssetTransfers` (fallback: the local collector) |
+| Live transfers and Morpho events | Quicknode Streams (logs dataset, `scripts/streams-filter.js`, delivered to `/webhooks/streams`) or `eth_getLogs` polling on every head |
+| Morpho markets and borrowers | A log index of Morpho Blue `CreateMarket` and `Borrow` events built over the endpoint, positions read live with `position()` |
+| Simulation and tracing | `eth_simulateV1` with state overrides, `debug_traceCall` (prestateTracer, callTracer) |
+| Heads | `eth_subscribe` newHeads over WSS |
 
-Chain ID 4663. Morpho Blue `0x9D53d5E3bd5E8d4Cbfa6DB1ca238AEA02E651010`. USDG `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`.
+No third-party indexer is in the path. Chain ID 4663. Morpho Blue `0x9D53d5E3bd5E8d4Cbfa6DB1ca238AEA02E651010`. USDG `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`.
+
+### Streams
+
+```
+QN_API_KEY=... STREAMS_WEBHOOK_URL=https://your-host/webhooks/streams STREAMS_SECRET=... node scripts/create-stream.mjs
+```
+
+creates a Stream on `robinhood-mainnet` (dataset `logs`) with the bundled filter, delivering stock token transfers and Morpho Blue events to the server. Set `STREAMS_ONLY=1` to stop the `eth_getLogs` collector once the Stream is live. The Morpho index backfills from block 286 on first start (about 13k ranges of 10k blocks, batched), then follows the head.

@@ -54,9 +54,26 @@ async function scan(from: number, to: number) {
   return rows.length
 }
 
+/** Logs delivered by a Quicknode Stream (eth_getLogs shape). Transfers of non-stock tokens are dropped here. */
+export async function ingestFromStream(logs: any[]) {
+  const rows: Transfer[] = []
+  for (const l of logs) {
+    if (l.topics?.[0] !== TRANSFER_TOPIC) continue
+    const t = tokenByAddress(l.address); if (!t) continue
+    const { args } = decodeEventLog({ abi: [transferEvent], data: l.data, topics: l.topics })
+    const block = Number(l.blockNumber); const ts = l.blockTimestamp ? Number(l.blockTimestamp) : await blockTimestamp(block)
+    const raw = args.value as bigint; const shares = Number((raw * t.multiplier) / 10n ** 18n) / 1e18; const p = prices.get(t.address.toLowerCase())
+    rows.push({ txHash: l.transactionHash, logIndex: Number(l.logIndex), block, ts, token: t.address, symbol: t.symbol, from: args.from as Address, to: args.to as Address, raw: raw.toString(), shares, usd: p ? shares * p.usd : null })
+  }
+  const tx = db.prepare('begin'); const commit = db.prepare('commit')
+  tx.run(); for (const r of rows) ins.run(r.txHash, r.logIndex, r.block, r.ts, r.token, r.symbol, r.from, r.to, r.raw, r.shares, r.usd); commit.run()
+  return rows.length
+}
+
 export function startFlight() {
   refreshPrices().catch(() => {}); setInterval(() => refreshPrices().catch(() => {}), 60_000)
   let lastRun = 0
+  if (config.streamsOnly) { console.log('flight: transfers arrive via Streams webhook, log polling off'); return }
   onHead(async (h) => {
     if (scanning || Date.now() - lastRun < (config.usingDemoRpc ? 8000 : 2500)) return
     scanning = true; lastRun = Date.now()

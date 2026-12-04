@@ -64,67 +64,54 @@ function feedSymbol(f: ClFeed, stockSymbols: Set<string>): { symbol: string; is2
   return null
 }
 
-/** Build the registry from Robinhood's asset API plus Chainlink's feed directory, then overlay the Stock Token API when the endpoint has it. */
+/** Build the registry. Primary source: the Stock Token API (qn_getStockTokens) on the Quicknode endpoint. Fallbacks: Robinhood's asset API and Chainlink's feed directory. */
 export async function refreshRegistry(): Promise<void> {
-  const [rh, cl] = await Promise.all([
-    fetch(config.robinhoodAssetsApi, { headers: { accept: 'application/json' } }).then((r) => r.json() as Promise<{ assets: RhAsset[] }>),
-    fetch(config.chainlinkFeedsJson).then((r) => r.json() as Promise<ClFeed[]>).catch(() => [] as ClFeed[]),
-  ])
-  const stockSymbols = new Set(rh.assets.map((a) => a.tokenSymbol.toUpperCase()))
-  const feeds = new Map<string, { feed?: Address; feed247?: Address; heartbeat?: number; threshold?: number }>()
-  for (const f of cl) {
-    const s = feedSymbol(f, stockSymbols); if (!s) continue
-    const cur = feeds.get(s.symbol) ?? {}
-    if (s.is247) cur.feed247 = f.proxyAddress as Address
-    else { cur.feed = f.proxyAddress as Address; cur.heartbeat = f.heartbeat; cur.threshold = f.threshold }
-    feeds.set(s.symbol, cur)
-  }
   const next: StockToken[] = []
-  for (const a of rh.assets) {
-    const dep = a.deployments.find((d) => d.chainId === config.chainId); if (!dep) continue
-    const mult = parseDecimal18(a.currentMultiplier)
-    const f = feeds.get(a.tokenSymbol.toUpperCase()) ?? {}
-    next.push({
-      address: dep.contractAddress as Address,
-      symbol: a.tokenSymbol.toUpperCase(),
-      name: a.tokenName.replace(/\s*•\s*Robinhood Token$/, ''),
-      isin: a.isin, logoUrl: a.logoUrl,
-      status: a.status === 'ASSET_STATUS_ACTIVE' ? 'ACTIVE' : 'INACTIVE',
-      multiplier: mult, multiplierDecimal: a.currentMultiplier,
-      pendingMultiplier: a.pendingMultiplier || undefined,
-      feed: f.feed, feed247: f.feed247, feedHeartbeat: f.heartbeat, feedThreshold: f.threshold,
-      tradingCapabilities: a.tradingCapabilities,
-      kind: /ETF|Trust|Fund|iShares|SPDR|Vanguard|Invesco/i.test(a.tokenName) ? 'ETF' : 'EQUITY',
-    })
-  }
-  // overlay live data from the Stock Token API when available
+  let api: any[] | null = null
   try {
-    const r = await rpc<any>('qn_getStockTokens', [{}])
-    stockApiAvailable = true
-    const list: any[] = r.tokens ?? r
-    for (const t of list) {
-      const tok = next.find((x) => x.address.toLowerCase() === String(t.address).toLowerCase())
-      if (!tok) continue
-      tok.multiplier = BigInt(t.uiMultiplier); tok.multiplierDecimal = t.uiMultiplierDecimal
-      tok.firstBlock = t.firstBlock
-      if (t.priceFeed) tok.feed = t.priceFeed
-      if (t.status) tok.status = t.status
-      if (t.pending) tok.pendingMultiplier = t.pending.newMultiplierDecimal ?? tok.pendingMultiplier
-    }
+    const r = await rpc<any>('qn_getStockTokens', [{ includeInactive: true }])
+    api = r.tokens ?? r; stockApiAvailable = true
   } catch (e: any) {
-    if (e.code === -32601) stockApiAvailable = false
-    else console.error('qn_getStockTokens', e.message)
-    // no add-on: read multipliers straight from the contracts in one multicall
+    stockApiAvailable = e.code === -32601 ? false : stockApiAvailable
+    if (e.code !== -32601) console.error('qn_getStockTokens', e.message)
+  }
+  if (api) {
+    for (const t of api) {
+      next.push({
+        address: t.address, symbol: String(t.symbol).toUpperCase(), name: String(t.name ?? t.symbol).replace(/\s*•\s*Robinhood Token$/, ''),
+        status: t.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE', multiplier: BigInt(t.uiMultiplier), multiplierDecimal: t.uiMultiplierDecimal ?? formatDecimal18(BigInt(t.uiMultiplier)),
+        pendingMultiplier: t.pending?.newMultiplierDecimal ?? undefined, feed: t.priceFeed ?? undefined, firstBlock: t.firstBlock, tradingCapabilities: t.tradingCapabilities ?? undefined,
+        kind: /ETF|Trust|Fund|iShares|SPDR|Vanguard|Invesco/i.test(t.name ?? '') ? 'ETF' : 'EQUITY',
+      })
+    }
+  } else {
+    // no add-on on this endpoint: Robinhood's public asset list plus multipliers read from the contracts
+    const rh = await fetch(config.robinhoodAssetsApi, { headers: { accept: 'application/json' } }).then((r) => r.json() as Promise<{ assets: RhAsset[] }>)
+    for (const a of rh.assets) {
+      const dep = a.deployments.find((d) => d.chainId === config.chainId); if (!dep) continue
+      next.push({ address: dep.contractAddress as Address, symbol: a.tokenSymbol.toUpperCase(), name: a.tokenName.replace(/\s*•\s*Robinhood Token$/, ''), isin: a.isin, logoUrl: a.logoUrl, status: a.status === 'ASSET_STATUS_ACTIVE' ? 'ACTIVE' : 'INACTIVE', multiplier: parseDecimal18(a.currentMultiplier), multiplierDecimal: a.currentMultiplier, pendingMultiplier: a.pendingMultiplier || undefined, tradingCapabilities: a.tradingCapabilities, kind: /ETF|Trust|Fund|iShares|SPDR|Vanguard|Invesco/i.test(a.tokenName) ? 'ETF' : 'EQUITY' })
+    }
     try {
       const res = await client.multicall({ contracts: next.map((t) => ({ address: t.address, abi: stockAbi, functionName: 'uiMultiplier' as const })), allowFailure: true })
       res.forEach((r, i) => { if (r.status === 'success') { next[i].multiplier = r.result as bigint; next[i].multiplierDecimal = formatDecimal18(r.result as bigint) } })
     } catch (e2) { console.error('multiplier multicall', (e2 as Error).message) }
   }
+  // Chainlink's directory adds the 24/7 feeds and heartbeats, and fills feeds for tokens the API left null
+  try {
+    const cl = await fetch(config.chainlinkFeedsJson).then((r) => r.json() as Promise<ClFeed[]>)
+    const stockSymbols = new Set(next.map((t) => t.symbol))
+    for (const f of cl) {
+      const sm = feedSymbol(f, stockSymbols); if (!sm) continue
+      const tok = next.find((t) => t.symbol === sm.symbol); if (!tok) continue
+      if (sm.is247) tok.feed247 = f.proxyAddress as Address
+      else { tok.feed ??= f.proxyAddress as Address; tok.feedHeartbeat = f.heartbeat; tok.feedThreshold = f.threshold }
+    }
+  } catch { /* optional enrichment */ }
   tokens = next.sort((a, b) => a.symbol.localeCompare(b.symbol))
   bySymbol = new Map(tokens.map((t) => [t.symbol, t]))
   byAddress = new Map(tokens.map((t) => [t.address.toLowerCase(), t]))
   lastRefresh = Date.now()
-  console.log(`registry: ${tokens.length} stock tokens, ${tokens.filter((t) => t.feed).length} with feeds, stock token api ${stockApiAvailable ? 'on' : 'off'}`)
+  console.log(`registry: ${tokens.length} stock tokens, ${tokens.filter((t) => t.feed).length} with feeds, source ${api ? 'Stock Token API' : 'Robinhood asset list'}`)
 }
 
 export function parseDecimal18(s: string): bigint {

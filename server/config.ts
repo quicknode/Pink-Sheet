@@ -6,6 +6,9 @@ export const config = {
   rpc: process.env.ROBINHOOD_RPC || DEMO_RPC,
   wss: process.env.ROBINHOOD_WSS || '',
   port: Number(process.env.PORT || 8790),
+  streamsSecret: process.env.STREAMS_SECRET || '',
+  // when a Stream delivers transfers, the collector stops polling eth_getLogs
+  streamsOnly: process.env.STREAMS_ONLY === '1',
   chainId: 4663,
   dbPath: process.env.DB_PATH || 'nottingham.db',
   // contracts on Robinhood Chain mainnet

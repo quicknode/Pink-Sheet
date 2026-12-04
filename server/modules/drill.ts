@@ -15,6 +15,7 @@ import { config } from '../config.js'
 import { rpc, latestHead } from '../rpc/client.js'
 import { allTokens, tokenByAddress, tokenBySymbol, stockAbi, formatDecimal18 } from '../stock/registry.js'
 import { db } from '../store/db.js'
+import { stockMarkets, borrowersOf as indexedBorrowers, indexProgress } from './morpho.js'
 
 export type Scenario = { id: string; name: string; description: string; param?: { name: string; default: number; min: number; max: number; step: number } }
 export const scenarios: Scenario[] = [
@@ -33,43 +34,33 @@ const morphoAbi = parseAbi([
 const oracleAbi = parseAbi(['function price() view returns (uint256)'])
 const feedAbi = parseAbi(['function latestRoundData() view returns (uint80,int256,uint256,uint256,uint80)'])
 
+
 export type Market = { marketId: Hex; symbol: string; token: Address; loanToken: Address; loanSymbol: string; oracle: Address; lltv: number; creationBlock: number; totalBorrowAssets?: string; totalSupplyAssets?: string; borrowUsd?: number; supplyUsd?: number }
 let markets: Market[] = []; let marketsAt = 0
 
-async function morpho<T>(path: string): Promise<T> {
-  const r = await fetch(`https://api.morpho.org${path}`)
-  if (!r.ok) throw new Error(`morpho api ${r.status} ${path}`)
-  return r.json() as Promise<T>
-}
-
-/** Morpho Blue markets on Robinhood Chain whose collateral is a stock token, with live borrow totals. */
-export async function listProtocols(): Promise<{ markets: Market[]; bySymbol: { symbol: string; markets: number; borrowUsd: number }[]; updatedAt: number }> {
-  if (Date.now() - marketsAt > 5 * 60_000) {
-    const all: any[] = []; let cursor: string | null = null
-    do {
-      const d: any = await morpho(`/v0/blue/markets?chain_id=${config.chainId}&limit=100${cursor ? `&cursor=${cursor}` : ''}`)
-      all.push(...d.data); cursor = d.cursor
-    } while (cursor)
+/** Morpho Blue markets on Robinhood Chain whose collateral is a stock token, from the chain index, with live borrow totals. */
+export async function listProtocols(): Promise<{ markets: Market[]; bySymbol: { symbol: string; markets: number; borrowUsd: number }[]; updatedAt: number; index: ReturnType<typeof indexProgress> }> {
+  if (Date.now() - marketsAt > 2 * 60_000) {
     const usdg = config.usdg.toLowerCase()
-    const next: Market[] = all.filter((m) => tokenByAddress(m.collateral_token)).map((m) => {
-      const t = tokenByAddress(m.collateral_token)!
-      return { marketId: m.market_id, symbol: t.symbol, token: t.address, loanToken: m.loan_token, loanSymbol: m.loan_token.toLowerCase() === usdg ? 'USDG' : (m.loan_token.toLowerCase() === config.weth.toLowerCase() ? 'WETH' : (tokenByAddress(m.loan_token)?.symbol ?? m.loan_token.slice(0, 8))), oracle: m.oracle_address, lltv: Number(m.lltv_wad) / 1e18, creationBlock: Number(m.creation_block_number) }
+    const next: Market[] = stockMarkets().map((m) => {
+      const t = tokenByAddress(m.collateralToken)!
+      return { marketId: m.marketId, symbol: t.symbol, token: t.address, loanToken: m.loanToken, loanSymbol: m.loanToken.toLowerCase() === usdg ? 'USDG' : (m.loanToken.toLowerCase() === config.weth.toLowerCase() ? 'WETH' : (tokenByAddress(m.loanToken)?.symbol ?? m.loanToken.slice(0, 8))), oracle: m.oracle, lltv: m.lltv, creationBlock: m.block }
     })
-    // live totals from chain in one multicall-ish batch via eth_call (keeps the Morpho API usage light)
-    const calls = next.map((m) => ({ to: config.morphoBlue, data: encodeFunctionData({ abi: morphoAbi, functionName: 'market', args: [m.marketId] }) }))
-    const res = await rpc<any>('eth_simulateV1', [{ blockStateCalls: [{ calls }] }, 'latest'])
-    res[0].calls.forEach((c: any, i: number) => {
-      if (c.status !== '0x1') return
-      const [tsa, , tba] = decodeFunctionResult({ abi: morphoAbi, functionName: 'market', data: c.returnData }) as readonly bigint[]
-      const dec = next[i].loanSymbol === 'USDG' ? 6 : 18
-      next[i].totalBorrowAssets = tba.toString(); next[i].totalSupplyAssets = tsa.toString()
-      if (next[i].loanSymbol === 'USDG') { next[i].borrowUsd = Number(tba) / 10 ** dec; next[i].supplyUsd = Number(tsa) / 10 ** dec }
-    })
+    if (next.length) {
+      const calls = next.map((m) => ({ to: config.morphoBlue, data: encodeFunctionData({ abi: morphoAbi, functionName: 'market', args: [m.marketId] }) }))
+      const res = await rpc<any>('eth_simulateV1', [{ blockStateCalls: [{ calls }] }, 'latest'])
+      res[0].calls.forEach((c: any, i: number) => {
+        if (c.status !== '0x1') return
+        const [tsa, , tba] = decodeFunctionResult({ abi: morphoAbi, functionName: 'market', data: c.returnData }) as readonly bigint[]
+        next[i].totalBorrowAssets = tba.toString(); next[i].totalSupplyAssets = tsa.toString()
+        if (next[i].loanSymbol === 'USDG') { next[i].borrowUsd = Number(tba) / 1e6; next[i].supplyUsd = Number(tsa) / 1e6 }
+      })
+    }
     markets = next.sort((a, b) => (b.borrowUsd ?? 0) - (a.borrowUsd ?? 0)); marketsAt = Date.now()
   }
   const bySymbol = new Map<string, { symbol: string; markets: number; borrowUsd: number }>()
   for (const m of markets) { const e = bySymbol.get(m.symbol) ?? { symbol: m.symbol, markets: 0, borrowUsd: 0 }; e.markets++; e.borrowUsd += m.borrowUsd ?? 0; bySymbol.set(m.symbol, e) }
-  return { markets, bySymbol: [...bySymbol.values()].sort((a, b) => b.borrowUsd - a.borrowUsd), updatedAt: marketsAt }
+  return { markets, bySymbol: [...bySymbol.values()].sort((a, b) => b.borrowUsd - a.borrowUsd), updatedAt: marketsAt, index: indexProgress() }
 }
 
 // ---- feed slot discovery --------------------------------------------------
@@ -135,19 +126,9 @@ async function overridesFor(symbol: string, scenario: string, param: number): Pr
 }
 
 
-/** Borrowers of a market from the Morpho Blue GraphQL index (blue-api.morpho.org), newest schema still live for chain 4663. */
-async function borrowersOf(marketId: Hex): Promise<{ user_address: Address; healthFactor: number | null; borrowAssetsUsd: number | null }[]> {
-  const out: { user_address: Address; healthFactor: number | null; borrowAssetsUsd: number | null }[] = []
-  for (let skip = 0; skip < 1000; skip += 100) {
-    const q = `{ marketPositions(first: 100, skip: ${skip}, where: { chainId_in: [${config.chainId}], marketUniqueKey_in: ["${marketId}"], borrowShares_gte: 1 }) { items { user { address } healthFactor state { borrowAssetsUsd } } } }`
-    const r = await fetch('https://blue-api.morpho.org/graphql', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: q }) })
-    const j: any = await r.json().catch(() => ({}))
-    if (j?.errors) console.error('morpho graphql', JSON.stringify(j.errors).slice(0, 300))
-    const items: any[] = j?.data?.marketPositions?.items ?? []
-    for (const it of items) out.push({ user_address: it.user.address, healthFactor: it.healthFactor ?? null, borrowAssetsUsd: it.state?.borrowAssetsUsd ?? null })
-    if (items.length < 100) break
-  }
-  return out
+/** Borrowers of a market: every onBehalf address seen in a Borrow event, from the chain index. Positions are read live. */
+async function borrowersOf(marketId: Hex): Promise<{ user_address: Address }[]> {
+  return indexedBorrowers(marketId).slice(0, 300).map((user_address) => ({ user_address }))
 }
 
 export type Borrower = { user: Address; collateralRaw: string; collateralShares: number; borrowAssets: number; ltvBefore: number; ltvAfter: number; liquidatableBefore: boolean; liquidatableAfter: boolean }
@@ -166,10 +147,10 @@ export async function drill(input: { scenario: string; target: string; param?: n
   let ms = all.filter((m) => m.symbol === symbol)
   if (input.marketIds?.length) ms = ms.filter((m) => input.marketIds!.includes(m.marketId))
   ms = ms.filter((m) => (m.borrowUsd ?? 0) > 0 || m.loanSymbol !== 'USDG').slice(0, 12)
-  if (!ms.length) throw new Error(`no Morpho markets with ${symbol} collateral and open borrows`)
+  if (!ms.length) throw new Error(indexProgress().backfilling ? `the Morpho index is still backfilling (block ${indexProgress().scanned}); try again in a minute` : `no Morpho markets with ${symbol} collateral and open borrows`)
   const { overrides, notes, ratio } = await overridesFor(symbol, input.scenario, param)
 
-  // borrowers per market (Morpho Blue GraphQL index; the REST positions route is not served for this chain yet)
+  // borrowers per market (from the Morpho Blue log index built over the endpoint)
   const borrowersByMarket = new Map<string, any[]>()
   await Promise.all(ms.map(async (m) => {
     try { borrowersByMarket.set(m.marketId, await borrowersOf(m.marketId)) }
@@ -210,6 +191,7 @@ export async function drill(input: { scenario: string; target: string; param?: n
       const halted = !pA || pA === 0n
       const pAfter: bigint = halted ? pB : (pA as bigint)   // oracle reverts under the scenario: positions keep their last valuation but nothing can be borrowed, repaid against, or liquidated
       const toAssets = (shares: bigint, mk: readonly bigint[]) => mk[3] === 0n ? 0n : (shares * (mk[2] + 1_000_000n)) / (mk[3] + 1_000_000n)   // Morpho SharesMathLib: VIRTUAL_ASSETS=1, VIRTUAL_SHARES=1e6
+      if (posB[1] === 0n) return
       const debtB = toAssets(posB[1], mkB); const debtA = toAssets(posA[1], mkA)
       const coll = posB[2]
       const ltv = (debt: bigint, price: bigint) => coll === 0n || price === 0n ? Infinity : Number((debt * 10n ** 36n * 10n ** 18n) / (coll * price)) / 1e18

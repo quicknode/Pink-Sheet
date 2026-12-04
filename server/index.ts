@@ -8,9 +8,12 @@ import { startHeads, startFinalityTags, onHead, latestHead, finalityTags, blockA
 import { meta } from './store/db.js'
 import { startRegistry, allTokens, tokenBySymbol, tokenByAddress, hasStockTokenApi, registryUpdatedAt } from './stock/registry.js'
 import { getStockTokenBalances, getOracleHealth, getTransactionFinality, getCorporateActions } from './stock/api.js'
-import { startFlight, inFlight, recent, transfersForWallet, transfersForTx, volume, priceOf } from './modules/flight.js'
+import { startFlight, inFlight, recent, transfersForTx, volume } from './modules/flight.js'
 import { drill, listProtocols, scenarios, drillHistory } from './modules/drill.js'
 import { walletEvents } from './modules/events.js'
+import { walletTransfers, explorerApiAvailable } from './modules/explorer.js'
+import { startMorphoIndex, indexProgress, ingestFromStream as morphoIngest } from './modules/morpho.js'
+import { ingestFromStream as flightIngest } from './modules/flight.js'
 
 const app = new Hono()
 app.use('*', cors())
@@ -20,7 +23,7 @@ const blockTagParam = (s: string | undefined) => (!s || s === 'latest' || s === 
 
 app.get('/api/status', (c) => c.json({
   chainId: config.chainId, rpc: config.usingDemoRpc ? 'docs-demo (no add-ons)' : 'configured', wss: !!config.wss,
-  stockTokenApi: hasStockTokenApi(), endpoint: endpointHealth, head: latestHead(), finality: finalityTags(), tokens: allTokens().length, registryUpdatedAt: registryUpdatedAt(),
+  stockTokenApi: hasStockTokenApi(), explorerApi: explorerApiAvailable(), morphoIndex: indexProgress(), endpoint: endpointHealth, head: latestHead(), finality: finalityTags(), tokens: allTokens().length, registryUpdatedAt: registryUpdatedAt(),
 }))
 
 app.get('/api/tokens', (c) => c.json(allTokens().map((t) => ({ ...t, multiplier: t.multiplier.toString() }))))
@@ -52,8 +55,8 @@ app.get('/api/wallet/:addr', async (c) => {
   const a = c.req.param('addr') as Address
   if (!isAddress(a)) return bad(c, 'not an address')
   const tag = blockTagParam(c.req.query('block'))
-  const [bal, ev] = await Promise.all([getStockTokenBalances(a, tag, { includeZero: false }), walletEvents(a).catch((e) => { console.error('wallet events', a, e.stack ?? e.message); return [] })])
-  return c.json({ balances: bal, transfers: transfersForWallet(a), events: ev })
+  const [bal, ev, tr] = await Promise.all([getStockTokenBalances(a, tag, { includeZero: false }), walletEvents(a).catch((e) => { console.error('wallet events', a, e.stack ?? e.message); return [] }), walletTransfers(a)])
+  return c.json({ balances: bal, transfers: tr.rows, transfersSource: tr.source, events: ev })
 })
 
 app.get('/api/block-at', async (c) => {
@@ -68,6 +71,18 @@ app.post('/api/drill', async (c) => {
   const body = await c.req.json().catch(() => null)
   if (!body?.scenario || !body?.target) return bad(c, 'scenario and target required')
   try { return c.json(await drill(body)) } catch (e: any) { console.error('drill failed', e.stack ?? e); return bad(c, e.message, 500) }
+})
+
+// Quicknode Streams delivery: logs filtered by scripts/streams-filter.js, posted here
+app.post('/webhooks/streams', async (c) => {
+  if (config.streamsSecret && c.req.header('x-nottingham-secret') !== config.streamsSecret) return bad(c, 'bad secret', 401)
+  const body = await c.req.json().catch(() => null)
+  const payload = body?.data ?? body
+  const items: any[] = Array.isArray(payload) ? payload : [payload]
+  const logs: any[] = items.flatMap((x) => Array.isArray(x) ? x : (x?.logs ?? []))
+  if (!logs.length) return c.json({ ok: true, logs: 0 })
+  await flightIngest(logs); morphoIngest(logs)
+  return c.json({ ok: true, logs: logs.length })
 })
 
 // live stream: heads, finality tags, new transfers
@@ -85,7 +100,7 @@ async function main() {
   console.log(`nottingham server: rpc=${config.usingDemoRpc ? 'docs-demo' : 'configured endpoint'} wss=${config.wss ? 'yes' : 'no'}`)
   setBlockAtPersistence({ get: (t) => { const v = meta.get(`blockAt:${t}`); return v ? Number(v) : undefined }, set: (t, b) => meta.set(`blockAt:${t}`, String(b)) })
   await startRegistry()
-  startHeads(); startFinalityTags(); startFlight()
+  startHeads(); startFinalityTags(); startFlight(); startMorphoIndex()
   serve({ fetch: app.fetch, port: config.port }, (i) => console.log(`listening on http://localhost:${i.port}`))
 }
 main().catch((e) => { console.error(e); process.exit(1) })
