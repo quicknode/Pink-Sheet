@@ -41,13 +41,13 @@ export default function Events() {
           <table className="w-full">
             <thead><tr><th className="th">Token</th><th className="th">Type</th><th className="th">Source</th><th className="th">Effective</th><th className="th">Block</th><th className="th">Old multiplier</th><th className="th">New multiplier</th><th className="th">Ratio</th><th className="th">Share impact</th></tr></thead>
             <tbody>
-              {shown.map((a) => (
-                <tr key={a.token + a.effectiveAt} className="hover:bg-panel-2">
+              {shown.map((a, i) => (
+                <tr key={`${a.token}-${a.effectiveAt}-${i}`} className="hover:bg-panel-2">
                   <td className="td font-semibold">{a.symbol}</td>
                   <td className="td">{label(a.type)}</td>
                   <td className="td"><Pill tone={a.typeSource === 'ROBINHOOD' ? 'accent' : 'neutral'}>{a.typeSource === 'ROBINHOOD' ? 'Robinhood' : 'inferred'}</Pill></td>
                   <td className="td text-ink-2">{dt(a.effectiveAt)}</td>
-                  <td className="td num text-ink-2">{blockNum(a.blockNumber ?? undefined)}</td>
+                  <td className="td num text-ink-2">{a.txHash ? <a className="hover:text-accent" href={`https://robinhoodchain.blockscout.com/tx/${a.txHash}`} target="_blank" rel="noreferrer">{blockNum(a.blockNumber ?? undefined)}</a> : blockNum(a.blockNumber ?? undefined)}</td>
                   <td className="td num text-ink-2">{Number(a.oldMultiplier).toFixed(6)}</td>
                   <td className="td num">{Number(a.newMultiplier).toFixed(6)}</td>
                   <td className="td num">×{Number(a.ratio).toFixed(6)}</td>

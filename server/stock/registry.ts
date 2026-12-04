@@ -42,7 +42,7 @@ let stockApiAvailable: boolean | null = null
 
 export const allTokens = () => tokens
 export const tokenBySymbol = (s: string) => bySymbol.get(s.toUpperCase())
-export const tokenByAddress = (a: string) => byAddress.get(a.toLowerCase())
+export const tokenByAddress = (a: string | null | undefined) => (a ? byAddress.get(a.toLowerCase()) : undefined)
 export const hasStockTokenApi = () => stockApiAvailable === true
 export const registryUpdatedAt = () => lastRefresh
 
@@ -95,6 +95,13 @@ export async function refreshRegistry(): Promise<void> {
       const res = await client.multicall({ contracts: next.map((t) => ({ address: t.address, abi: stockAbi, functionName: 'uiMultiplier' as const })), allowFailure: true })
       res.forEach((r, i) => { if (r.status === 'success') { next[i].multiplier = r.result as bigint; next[i].multiplierDecimal = formatDecimal18(r.result as bigint) } })
     } catch (e2) { console.error('multiplier multicall', (e2 as Error).message) }
+  }
+  // the Stock Token API's oracle view registers more feeds than qn_getStockTokens reports per token; take those first
+  if (api) {
+    try {
+      const oh = await rpc<any>('qn_getOracleHealth', [{}])
+      for (const f of oh.feeds ?? []) { if (!f.token) continue; const tok = next.find((t) => t.address.toLowerCase() === String(f.token).toLowerCase()); if (tok && f.feed && !tok.feed) { tok.feed = f.feed; tok.feedHeartbeat = f.heartbeatSeconds ?? tok.feedHeartbeat } }
+    } catch (e) { console.error('qn_getOracleHealth (registry)', (e as Error).message) }
   }
   // Chainlink's directory adds the 24/7 feeds and heartbeats, and fills feeds for tokens the API left null
   try {

@@ -2,9 +2,9 @@
 import { encodeFunctionData, type Address, type Hex } from 'viem'
 import { getCorporateActions, getStockTokenBalances, type CorporateAction } from '../stock/api.js'
 import { tokenByAddress, stockAbi } from '../stock/registry.js'
-import { rpcBatch, hexBlock, blockAtTime } from '../rpc/client.js'
+import { rpcBatch, hexBlock, firstBlockAtOrAfter } from '../rpc/client.js'
 
-export type WalletEvent = CorporateAction & { sharesBefore: number | null; sharesAfter: number | null; sharesGained: number | null; usdAtBlock: number | null }
+export type WalletEvent = CorporateAction & { effectiveBlock: number; sharesBefore: number | null; sharesAfter: number | null; sharesGained: number | null; usdAtBlock: number | null }
 
 /** For a wallet, every past action on the tokens it holds, with the shares it gained. Two eth_calls per action, batched. */
 export async function walletEvents(wallet: Address): Promise<WalletEvent[]> {
@@ -13,7 +13,8 @@ export async function walletEvents(wallet: Address): Promise<WalletEvent[]> {
   if (!held.size) return []
   const { actions } = await getCorporateActions({ addresses: [...held.keys()] as Address[], limit: 200 })
   const past = actions.filter((a) => !a.scheduled && held.has(a.token.toLowerCase()))
-  const blocks = await Promise.all(past.map((a) => a.blockNumber ?? blockAtTime(a.effectiveAt)))
+  // the multiplier switches at effectiveAt (the getter checks block.timestamp), which can be later than the block that announced it
+  const blocks = await Promise.all(past.map((a) => firstBlockAtOrAfter(a.effectiveAt)))
   const data = encodeFunctionData({ abi: stockAbi, functionName: 'balanceOfUI', args: [wallet] })
   const res = await rpcBatch<Hex>(past.flatMap((a, i) => [
     { method: 'eth_call', params: [{ to: a.token, data }, hexBlock(blocks[i] - 1)] },
@@ -21,10 +22,10 @@ export async function walletEvents(wallet: Address): Promise<WalletEvent[]> {
   ]))
   return past.map((a, i) => {
     const b = res[i * 2]; const af = res[i * 2 + 1]
-    if (!b || !af) return { ...a, blockNumber: blocks[i], sharesBefore: null, sharesAfter: null, sharesGained: null, usdAtBlock: null }
+    if (!b || !af) return { ...a, effectiveBlock: blocks[i], sharesBefore: null, sharesAfter: null, sharesGained: null, usdAtBlock: null }
     const sb = Number(BigInt(b)) / 1e18; const sa = Number(BigInt(af)) / 1e18
     const price = held.get(a.token.toLowerCase())?.priceUsd ?? null
-    return { ...a, blockNumber: blocks[i], sharesBefore: sb, sharesAfter: sa, sharesGained: sa - sb, usdAtBlock: price != null ? (sa - sb) * price : null }
+    return { ...a, effectiveBlock: blocks[i], sharesBefore: sb, sharesAfter: sa, sharesGained: sa - sb, usdAtBlock: price != null ? (sa - sb) * price : null }
   })
 }
 

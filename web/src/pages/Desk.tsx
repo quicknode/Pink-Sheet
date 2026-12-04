@@ -34,8 +34,8 @@ export default function Desk() {
             <table className="w-full">
               <thead><tr><th className="th">Token</th><th className="th">Shares</th><th className="th">USD</th><th className="th">To</th><th className="th">Block</th><th className="th">Age</th><th className="th">Stage</th></tr></thead>
               <tbody>
-                {flight.rows.slice(0, 10).map((r) => (
-                  <tr key={r.txHash + r.logIndex} className="hover:bg-panel-2">
+                {flight.rows.slice(0, 10).map((r, i) => (
+                  <tr key={`${r.txHash}-${r.logIndex}-${i}`} className="hover:bg-panel-2">
                     <td className="td font-semibold">{r.symbol}</td>
                     <td className="td num">{shares(r.shares)}</td>
                     <td className="td num">{usd(r.usd)}</td>
@@ -70,7 +70,7 @@ export default function Desk() {
           {loading && !data ? <Spinner /> : (
             <div className="grid grid-cols-6 gap-2">
               {feeds.filter((f) => f.status !== 'NOT_CONFIGURED').sort((a, b) => (a.status === 'OK' ? 1 : 0) - (b.status === 'OK' ? 1 : 0) || a.symbol.localeCompare(b.symbol)).map((f) => (
-                <div key={f.token} className="rounded-xl border border-line-2 bg-panel-2 px-3 py-2 flex flex-col gap-1">
+                <div key={f.feed ?? f.symbol} className="rounded-xl border border-line-2 bg-panel-2 px-3 py-2 flex flex-col gap-1">
                   <div className="flex items-center justify-between"><span className="text-[12px] font-semibold">{f.symbol}</span><span className={`w-1.5 h-1.5 rounded-full ${f.status === 'OK' ? 'bg-up' : f.status === 'MARKET_CLOSED' ? 'bg-ink-4' : 'bg-warn'}`} /></div>
                   <div className="num text-[13px]">{f.answer != null ? usd(f.answer) : '—'}</div>
                   <div className="text-[10px] text-ink-3">{f.ageSeconds != null ? `${ago(f.ageSeconds)} ago` : f.status.toLowerCase()}</div>
@@ -83,8 +83,8 @@ export default function Desk() {
         <Card title="Recent corporate actions" right={<Link to="/events" className="text-[12px] text-accent font-medium">All events</Link>}>
           {recentActions.length === 0 ? <Empty>No actions on record.</Empty> : (
             <div className="flex flex-col divide-y divide-line-2">
-              {recentActions.map((a) => (
-                <Link to={`/events?s=${a.symbol}`} key={a.token + a.effectiveAt} className="flex items-center gap-3 py-2.5 hover:bg-panel-2 -mx-2 px-2 rounded-lg">
+              {recentActions.map((a, i) => (
+                <Link to={`/events?s=${a.symbol}`} key={`${a.token}-${a.effectiveAt}-${i}`} className="flex items-center gap-3 py-2.5 hover:bg-panel-2 -mx-2 px-2 rounded-lg">
                   <div className="w-14 text-[13px] font-semibold">{a.symbol}</div>
                   <div className="flex-1"><div className="text-[12px]">{label(a.type)}</div><div className="text-[11px] text-ink-3">{dt(a.effectiveAt)}</div></div>
                   <div className="num text-[12px] text-ink-2">×{Number(a.ratio).toFixed(4)}</div>

@@ -54,10 +54,10 @@ export default function Wallet() {
             </Card>
             <Card title="Dividends and splits" pad={false}>
               {events.length === 0 ? <Empty>No corporate actions on the tokens held.</Empty> : (
-                <div className="divide-y divide-line-2">{events.map((e) => (
-                  <div key={e.token + e.effectiveAt} className="px-5 py-3 flex items-center gap-3">
+                <div className="divide-y divide-line-2">{events.map((e, i) => (
+                  <div key={`${e.token}-${e.effectiveAt}-${i}`} className="px-5 py-3 flex items-center gap-3">
                     <div className="w-14 font-semibold text-[13px]">{e.symbol}</div>
-                    <div className="flex-1"><div className="text-[12px]">{label(e.type)}</div><div className="text-[11px] text-ink-3">{dt(e.effectiveAt)} · block {blockNum(e.blockNumber ?? undefined)}</div></div>
+                    <div className="flex-1"><div className="text-[12px]">{label(e.type)}</div><div className="text-[11px] text-ink-3">{dt(e.effectiveAt)} · block {blockNum(e.effectiveBlock)}</div></div>
                     <div className="text-right"><div className="num text-[12px]">{e.sharesGained != null ? `${e.sharesGained >= 0 ? '+' : ''}${e.sharesGained.toFixed(6)} sh` : '—'}</div><div className="num text-[11px] text-ink-3">{usd(e.usdAtBlock)}</div></div>
                   </div>))}</div>
               )}
@@ -66,8 +66,8 @@ export default function Wallet() {
           <Card title="Transfers seen by the collector" pad={false}>
             {data!.transfers.length === 0 ? <Empty>None in the collector window.</Empty> : (
               <table className="w-full"><thead><tr><th className="th">Token</th><th className="th">Direction</th><th className="th">Shares</th><th className="th">USD</th><th className="th">Counterparty</th><th className="th">When</th><th className="th">Stage</th><th className="th">Progress</th></tr></thead>
-                <tbody>{data!.transfers.slice(0, 50).map((t) => { const out = t.from.toLowerCase() === addr.toLowerCase(); return (
-                  <tr key={t.txHash + t.logIndex} className="hover:bg-panel-2"><td className="td font-semibold">{t.symbol}</td><td className="td"><Pill tone={out ? 'down' : 'up'}>{out ? 'out' : 'in'}</Pill></td><td className="td num">{shares(t.shares)}</td><td className="td num">{usd(t.usd)}</td><td className="td num text-ink-2">{short(out ? t.to : t.from)}</td><td className="td text-ink-2">{dtFull(t.ts)}</td><td className="td"><Pill tone={stageTone(t.stage)}>{t.stage}</Pill></td><td className="td w-36"><Progress stage={t.stage} /></td></tr>) })}</tbody></table>
+                <tbody>{data!.transfers.slice(0, 50).map((t, i) => { const out = t.from.toLowerCase() === addr.toLowerCase(); return (
+                  <tr key={`${t.txHash}-${t.logIndex}-${i}`} className="hover:bg-panel-2"><td className="td font-semibold">{t.symbol}</td><td className="td"><Pill tone={out ? 'down' : 'up'}>{out ? 'out' : 'in'}</Pill></td><td className="td num">{shares(t.shares)}</td><td className="td num">{usd(t.usd)}</td><td className="td num text-ink-2">{short(out ? t.to : t.from)}</td><td className="td text-ink-2">{dtFull(t.ts)}</td><td className="td"><Pill tone={stageTone(t.stage)}>{t.stage}</Pill></td><td className="td w-36"><Progress stage={t.stage} /></td></tr>) })}</tbody></table>
             )}
           </Card>
         </>

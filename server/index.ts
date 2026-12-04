@@ -8,7 +8,7 @@ import { startHeads, startFinalityTags, onHead, latestHead, finalityTags, blockA
 import { meta } from './store/db.js'
 import { startRegistry, allTokens, tokenBySymbol, tokenByAddress, hasStockTokenApi, registryUpdatedAt } from './stock/registry.js'
 import { getStockTokenBalances, getOracleHealth, getTransactionFinality, getCorporateActions } from './stock/api.js'
-import { startFlight, inFlight, recent, transfersForTx, volume } from './modules/flight.js'
+import { startFlight, inFlight, recent, transfersForTx, volume, priceCount } from './modules/flight.js'
 import { drill, listProtocols, scenarios, drillHistory } from './modules/drill.js'
 import { walletEvents } from './modules/events.js'
 import { walletTransfers, explorerApiAvailable } from './modules/explorer.js'
@@ -23,7 +23,7 @@ const blockTagParam = (s: string | undefined) => (!s || s === 'latest' || s === 
 
 app.get('/api/status', (c) => c.json({
   chainId: config.chainId, rpc: config.usingDemoRpc ? 'docs-demo (no add-ons)' : 'configured', wss: !!config.wss,
-  stockTokenApi: hasStockTokenApi(), explorerApi: explorerApiAvailable(), morphoIndex: indexProgress(), endpoint: endpointHealth, head: latestHead(), finality: finalityTags(), tokens: allTokens().length, registryUpdatedAt: registryUpdatedAt(),
+  stockTokenApi: hasStockTokenApi(), explorerApi: explorerApiAvailable(), pricedTokens: priceCount(), morphoIndex: indexProgress(), endpoint: endpointHealth, head: latestHead(), finality: finalityTags(), tokens: allTokens().length, registryUpdatedAt: registryUpdatedAt(),
 }))
 
 app.get('/api/tokens', (c) => c.json(allTokens().map((t) => ({ ...t, multiplier: t.multiplier.toString() }))))

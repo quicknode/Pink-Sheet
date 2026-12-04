@@ -24,7 +24,7 @@ async function pace() {
   if (at > now) await new Promise((r) => setTimeout(r, at - now))
 }
 
-export async function rpc<T = unknown>(method: string, params: unknown[] = []): Promise<T> {
+export async function rpc<T = unknown>(method: string, params: unknown[] | Record<string, unknown> = []): Promise<T> {
   let lastErr: any = null
   for (let attempt = 0; attempt < 6; attempt++) {
     await pace()
@@ -169,6 +169,20 @@ export async function blockAtTime(t: number): Promise<number> {
   blockAtCache.set(t, b); persist?.set(t, b)
   return b
 }
+/** First block whose timestamp is >= t. Robinhood Chain mints ~10 blocks per second, so several blocks share a timestamp;
+ *  a multiplier that becomes effective at t applies from this block on, and the block before it still reports the old value. */
+export async function firstBlockAtOrAfter(t: number): Promise<number> {
+  const key = -t   // separate cache namespace from blockAtTime
+  const cached = blockAtCache.get(key) ?? persist?.get(key)
+  if (cached) return cached
+  const last = await blockAtTime(t)          // last block with ts <= t
+  let b = last
+  while (b > 1 && (await blockTimestamp(b - 1)) >= t) b--
+  if ((await blockTimestamp(b)) < t) b = last + 1
+  blockAtCache.set(key, b); persist?.set(key, b)
+  return b
+}
+
 async function blockAtTimeUncached(t: number): Promise<number> {
   const head = latest ?? parseHeader(await getBlock('latest'))
   if (t >= head.timestamp) return head.number

@@ -22,16 +22,24 @@ let scanning = false
 let lastScanned = Number(meta.get('flight.lastScanned') ?? 0)
 const BACKFILL_BLOCKS = 60 * 60 * 10 * 2   // ~2 hours at 10 blocks/s on first start
 
+const fillUsd = db.prepare('update transfers set usd = shares * ? where token = ? and usd is null')
 async function refreshPrices() {
-  const oh = await getOracleHealth('latest')
-  const next = new Map<string, { usd: number; multiplier: bigint }>()
-  for (const f of oh.feeds as FeedHealth[]) {
-    const t = tokenByAddress(f.token); if (!t || f.answer == null) continue
-    next.set(t.address.toLowerCase(), { usd: f.answer, multiplier: t.multiplier })
-  }
-  prices = next
+  try {
+    const oh = await getOracleHealth('latest')
+    const next = new Map<string, { usd: number; multiplier: bigint }>()
+    for (const f of oh.feeds as FeedHealth[]) {
+      const t = f.token ? tokenByAddress(f.token) : undefined; if (!t || f.answer == null) continue
+      next.set(t.address.toLowerCase(), { usd: f.answer, multiplier: t.multiplier })
+    }
+    prices = next
+    // value any rows that were collected before a price was known
+    const tx = db.prepare('begin'); const commit = db.prepare('commit'); tx.run()
+    for (const [addr, p] of next) fillUsd.run(p.usd, tokenByAddress(addr)!.address)
+    commit.run()
+  } catch (e) { console.error('refreshPrices', (e as Error).message) }
 }
 export const priceOf = (token: string) => prices.get(token.toLowerCase())
+export const priceCount = () => prices.size
 
 async function scan(from: number, to: number) {
   const addrs = allTokens().map((t) => t.address)
@@ -71,7 +79,7 @@ export async function ingestFromStream(logs: any[]) {
 }
 
 export function startFlight() {
-  refreshPrices().catch(() => {}); setInterval(() => refreshPrices().catch(() => {}), 60_000)
+  refreshPrices(); setInterval(refreshPrices, 60_000)
   let lastRun = 0
   if (config.streamsOnly) { console.log('flight: transfers arrive via Streams webhook, log polling off'); return }
   onHead(async (h) => {

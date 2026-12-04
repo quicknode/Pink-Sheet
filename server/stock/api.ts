@@ -33,8 +33,11 @@ export type Balances = { blockNumber: number; blockHash: Hex | null; holdings: H
 
 export async function getStockTokenBalances(wallet: Address, blockTag: BlockTag = 'latest', opts: { includeZero?: boolean } = {}): Promise<Balances> {
   if (hasStockTokenApi()) {
-    const r = await rpc<any>('qn_getStockTokenBalances', [{ wallet, blockTag, includeZero: opts.includeZero ?? false, includeUsd: true }])
-    return { ...r, blockNumber: Number(r.blockNumber), source: 'api' }
+    const r = await rpc<any>('qn_getStockTokenBalances', [wallet, { blockTag, includeZero: opts.includeZero ?? false, includeUsd: true }])
+    const num = (v: any) => (v == null || v === '' ? null : Number(v))
+    const holdings: Holding[] = (r.holdings ?? []).map((h: any) => ({ ...h, priceUsd: num(h.priceUsd), priceUpdatedAt: num(h.priceUpdatedAt), valueUsd: num(h.valueUsd) }))
+    const priced = holdings.filter((h) => h.valueUsd != null)
+    return { blockNumber: Number(r.blockNumber), blockHash: r.blockHash ?? null, holdings, totalValueUsd: num(r.totalValueUsd) ?? priced.reduce((s, h) => s + (h.valueUsd ?? 0), 0), totalValueUsdComplete: r.totalValueUsdComplete ?? priced.length === holdings.length, warnings: r.warnings ?? [], source: 'api' }
   }
   // fallback: multicall balanceOf + balanceOfUI + feed for every token at the block
   const toks = allTokens().filter((t) => t.status === 'ACTIVE')
@@ -85,7 +88,10 @@ export type OracleHealth = {
 export async function getOracleHealth(blockTag: BlockTag = 'latest', feeds?: Address[]): Promise<OracleHealth> {
   if (hasStockTokenApi()) {
     const r = await rpc<any>('qn_getOracleHealth', [feeds ? { blockTag, feeds } : { blockTag }])
-    return { ...r, blockNumber: Number(r.blockNumber), source: 'api' }
+    const num = (v: any) => (v == null || v === '' ? null : Number(v))
+    // the API returns the raw aggregator answer with its decimals; normalise to USD
+    const fl: FeedHealth[] = (r.feeds ?? []).map((f: any) => ({ ...f, answer: f.answer == null ? null : Number(f.answer) / 10 ** Number(f.decimals ?? 8), updatedAt: num(f.updatedAt), ageSeconds: num(f.ageSeconds), heartbeatSeconds: num(f.heartbeatSeconds), thresholdSeconds: num(f.thresholdSeconds) }))
+    return { ...r, feeds: fl, blockNumber: Number(r.blockNumber), source: 'api' }
   }
   const blk = await getBlock(blockTag)
   const ts = Number(blk.timestamp)
@@ -146,12 +152,13 @@ export function computeSession(ts: number): Session {
 
 export type Finality = {
   txHash: Hex; stage: 'SOFT' | 'POSTED' | 'SAFE' | 'FINALIZED' | 'REORGED'; blockNumber: number; blockHash: Hex | null
+  stages?: { soft: boolean; posted: boolean; safe: boolean; finalized: boolean }; batchNumber?: number | null; l1BatchTx?: Hex | null; estimatedSecondsToFinalized?: number | null
   l1BlockNumber?: number | null; l1Confirmations?: number; estimates?: { safeAt?: number | null; finalizedAt?: number | null } | null; warnings: string[]; source: 'api' | 'rpc'
 }
 export async function getTransactionFinality(txHash: Hex): Promise<Finality> {
   if (hasStockTokenApi()) {
-    const r = await rpc<any>('qn_getTransactionFinality', [{ txHash }])
-    return { ...r, txHash, blockNumber: Number(r.blockNumber), source: 'api' }
+    const r = await rpc<any>('qn_getTransactionFinality', [txHash])
+    return { ...r, txHash, blockNumber: Number(r.blockNumber), estimates: { safeAt: r.estimatedSafeAt ?? null, finalizedAt: r.estimatedFinalizedAt ?? null }, warnings: r.warnings ?? [], source: 'api' }
   }
   const rcpt = await rpc<any>('eth_getTransactionReceipt', [txHash])
   if (!rcpt) throw Object.assign(new Error('No transaction with that hash on Robinhood Chain mainnet.'), { code: -32010 })
@@ -162,12 +169,13 @@ export async function getTransactionFinality(txHash: Hex): Promise<Finality> {
   return { txHash, stage, blockNumber: n, blockHash: rcpt.blockHash, estimates: null, warnings: ['STOCK_TOKEN_API_OFF', 'POSTED_STAGE_ASSUMED'], source: 'rpc' }
 }
 
-export type CorporateAction = { token: Address; symbol: string; effectiveAt: number; blockNumber?: number | null; oldMultiplier: string; newMultiplier: string; ratio: string; type: string; typeSource: string; scheduled: boolean }
+export type CorporateAction = { token: Address; symbol: string; effectiveAt: number; blockNumber?: number | null; txHash?: Hex | null; oldMultiplier: string; newMultiplier: string; ratio: string; type: string; typeSource: string; status?: string; match?: string; scheduled: boolean }
 export async function getCorporateActions(opts: { addresses?: Address[]; limit?: number; cursor?: string } = {}): Promise<{ actions: CorporateAction[]; nextCursor: string | null; source: 'api' | 'rpc' }> {
   if (hasStockTokenApi()) {
     const r = await rpc<any>('qn_getCorporateActions', [{ limit: opts.limit ?? 200, ...(opts.addresses ? { addresses: opts.addresses } : {}), ...(opts.cursor ? { cursor: opts.cursor } : {}) }])
     const list: any[] = r.actions ?? r.items ?? []
-    return { actions: list.map((a) => ({ token: a.token, symbol: a.symbol, effectiveAt: Number(a.effectiveAt), blockNumber: a.blockNumber != null ? Number(a.blockNumber) : null, oldMultiplier: a.oldMultiplierDecimal ?? a.oldMultiplier, newMultiplier: a.newMultiplierDecimal ?? a.newMultiplier, ratio: a.ratio ?? a.ratioDecimal, type: a.type, typeSource: a.typeSource, scheduled: !!a.scheduled || Number(a.effectiveAt) * 1000 > Date.now() })), nextCursor: r.nextCursor ?? null, source: 'api' }
+    const dec = (v: any) => typeof v === 'string' && /^\d{10,}$/.test(v) ? formatDecimal18(BigInt(v)) : String(v)
+    return { actions: list.map((a) => ({ token: a.token, symbol: a.symbol, effectiveAt: Number(a.effectiveAt), blockNumber: a.events?.[0]?.blockNumber != null ? Number(a.events[0].blockNumber) : (a.blockNumber != null ? Number(a.blockNumber) : null), txHash: a.events?.[0]?.txHash ?? null, oldMultiplier: dec(a.oldMultiplier), newMultiplier: dec(a.newMultiplier), ratio: String(a.ratio), type: a.type, typeSource: a.typeSource, status: a.status, match: a.match, scheduled: a.status === 'SCHEDULED' || a.status === 'PENDING' || Number(a.effectiveAt) * 1000 > Date.now() })), nextCursor: r.nextCursor ?? null, source: 'api' }
   }
   // fallback: only the currently scheduled action per token is observable without history (newUIMultiplier/effectiveAt)
   if (actionsCache && Date.now() - actionsCache.at < 60_000) return actionsCache.value

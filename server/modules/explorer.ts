@@ -14,15 +14,16 @@ export async function walletTransfers(wallet: Address, limit = 200): Promise<{ r
       let cursor: string | null = null
       const now = Math.floor(Date.now() / 1000)
       for (let page = 0; page < 5 && rows.length < limit; page++) {
-        const r: any = await rpc('qn_getAssetTransfers', [{ accounts: [wallet], direction: 'any', limit: 50, ...(cursor ? { cursor } : {}) }])
+        // the Explorer API takes a bare params object, not a positional array
+        const r: any = await rpc('qn_getAssetTransfers', { accounts: [wallet], direction: 'any', filter: { types: ['fungible'] }, limit: 50, ...(cursor ? { cursor } : {}) })
         available = true
         for (const x of r.data ?? []) {
-          const t = tokenByAddress(x.asset?.address ?? x.asset?.contract ?? ''); if (!t) continue
+          const t = tokenByAddress(x.asset?.address ?? ''); if (!t) continue
           const raw = BigInt(x.amount?.raw ?? '0')
           const shares = Number((raw * t.multiplier) / 10n ** 18n) / 1e18
           const p = priceOf(t.address)
-          const block = Number(x.block?.number ?? x.blockNumber ?? 0); const ts = Number(x.block?.timestamp ?? x.timestamp ?? 0)
-          rows.push({ txHash: x.transaction?.hash ?? x.txHash, logIndex: Number(x.logIndex ?? 0), block, ts, token: t.address, symbol: t.symbol, from: x.from, to: x.to, raw: raw.toString(), shares, usd: p ? shares * p.usd : null, stage: stageFor(block), ageSeconds: ts ? now - ts : 0 })
+          const block = Number(x.block?.height ?? 0); const ts = x.block?.timestamp ? Math.floor(Date.parse(x.block.timestamp) / 1000) : 0
+          rows.push({ txHash: x.tx?.hash, logIndex: Number(x.position?.logIndex ?? 0), block, ts, token: t.address, symbol: t.symbol, from: x.from, to: x.to, raw: raw.toString(), shares, usd: p ? shares * p.usd : null, stage: stageFor(block), ageSeconds: ts ? now - ts : 0 })
         }
         cursor = r.page?.cursor ?? null
         if (!cursor) break

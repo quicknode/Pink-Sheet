@@ -62,8 +62,8 @@ function Board({ rows, now, onFollow }: { rows: FlightRow[]; now: number; onFoll
       <table className="w-full">
         <thead className="sticky top-0 bg-panel z-10"><tr><th className="th">Token</th><th className="th">Shares</th><th className="th">USD</th><th className="th">From</th><th className="th">To</th><th className="th">Block</th><th className="th">Age</th><th className="th">Stage</th><th className="th">Progress</th></tr></thead>
         <tbody>
-          {rows.map((r) => (
-            <tr key={r.txHash + r.logIndex} className="hover:bg-panel-2 cursor-pointer" onClick={() => onFollow(r.txHash)}>
+          {rows.map((r, i) => (
+            <tr key={`${r.txHash}-${r.logIndex}-${i}`} className="hover:bg-panel-2 cursor-pointer" onClick={() => onFollow(r.txHash)}>
               <td className="td font-semibold">{r.symbol}</td>
               <td className="td num">{shares(r.shares)}</td>
               <td className="td num">{usd(r.usd)}</td>
@@ -99,7 +99,7 @@ function TxPanel({ tx, now }: { tx: any; now: number }) {
     <div className="mt-4 grid grid-cols-3 gap-4">
       <div className="col-span-2 rounded-xl border border-line-2 bg-panel-2 p-4">
         <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2"><Pill tone={stageTone(f?.stage ?? 'SOFT')}>{f?.stage ?? '…'}</Pill><span className="text-[12px] text-ink-3">block <span className="num">{blockNum(Number(rc.blockNumber))}</span></span>{f?.error && <span className="text-[12px] text-down">{f.error}</span>}</div>
+          <div className="flex items-center gap-2"><Pill tone={stageTone(f?.stage ?? 'SOFT')}>{f?.stage ?? '…'}</Pill><span className="text-[12px] text-ink-3">block <span className="num">{blockNum(Number(rc.blockNumber))}</span></span>{f?.batchNumber != null && <span className="text-[12px] text-ink-3">· batch <span className="num">#{f.batchNumber}</span></span>}{f?.l1BatchTx && <a className="text-[12px] text-accent" href={`https://etherscan.io/tx/${f.l1BatchTx}`} target="_blank" rel="noreferrer">L1 batch tx</a>}{f?.error && <span className="text-[12px] text-down">{f.error}</span>}</div>
           <a className="text-[12px] text-accent" href={`https://robinhoodchain.blockscout.com/tx/${rc.transactionHash}`} target="_blank" rel="noreferrer">Explorer</a>
         </div>
         <div className="grid grid-cols-4 gap-2">
