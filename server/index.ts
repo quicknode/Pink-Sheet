@@ -4,7 +4,8 @@ import { streamSSE } from 'hono/streaming'
 import { serve } from '@hono/node-server'
 import { isAddress, isHex, type Address, type Hex } from 'viem'
 import { config } from './config.js'
-import { startHeads, startFinalityTags, onHead, latestHead, finalityTags, blockAtTime, rpc, hexBlock } from './rpc/client.js'
+import { startHeads, startFinalityTags, onHead, latestHead, finalityTags, blockAtTime, rpc, hexBlock, setBlockAtPersistence } from './rpc/client.js'
+import { meta } from './store/db.js'
 import { startRegistry, allTokens, tokenBySymbol, tokenByAddress, hasStockTokenApi, registryUpdatedAt } from './stock/registry.js'
 import { getStockTokenBalances, getOracleHealth, getTransactionFinality, getCorporateActions } from './stock/api.js'
 import { startFlight, inFlight, recent, transfersForWallet, transfersForTx, volume, priceOf } from './modules/flight.js'
@@ -82,6 +83,7 @@ app.get('/api/stream', (c) => streamSSE(c, async (stream) => {
 
 async function main() {
   console.log(`nottingham server: rpc=${config.usingDemoRpc ? 'docs-demo' : 'configured endpoint'} wss=${config.wss ? 'yes' : 'no'}`)
+  setBlockAtPersistence({ get: (t) => { const v = meta.get(`blockAt:${t}`); return v ? Number(v) : undefined }, set: (t, b) => meta.set(`blockAt:${t}`, String(b)) })
   await startRegistry()
   startHeads(); startFinalityTags(); startFlight()
   serve({ fetch: app.fetch, port: config.port }, (i) => console.log(`listening on http://localhost:${i.port}`))

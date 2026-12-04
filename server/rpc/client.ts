@@ -118,7 +118,17 @@ export async function blockTimestamp(n: number): Promise<number> {
   const b = await rpc<any>('eth_getBlockByNumber', [hexBlock(n), false])
   const t = Number(b.timestamp); tsCache.set(n, t); return t
 }
+const blockAtCache = new Map<number, number>()
+let persist: { get: (t: number) => number | undefined; set: (t: number, b: number) => void } | null = null
+export const setBlockAtPersistence = (p: typeof persist) => { persist = p }
 export async function blockAtTime(t: number): Promise<number> {
+  const cached = blockAtCache.get(t) ?? persist?.get(t)
+  if (cached) return cached
+  const b = await blockAtTimeUncached(t)
+  blockAtCache.set(t, b); persist?.set(t, b)
+  return b
+}
+async function blockAtTimeUncached(t: number): Promise<number> {
   const head = latest ?? parseHeader(await rpc<any>('eth_getBlockByNumber', ['latest', false]))
   if (t >= head.timestamp) return head.number
   // ~10 blocks per second; start with a generous bracket
