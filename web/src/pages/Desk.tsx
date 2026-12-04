@@ -69,7 +69,7 @@ export default function Desk() {
         <Card className="col-span-2" title="Feed board" right={<div className="flex gap-1.5">{Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([s, n]) => <Pill key={s} tone={feedTone(s)}>{n} {s.replace('_', ' ').toLowerCase()}</Pill>)}</div>}>
           {loading && !data ? <Spinner /> : (
             <div className="grid grid-cols-6 gap-2">
-              {feeds.filter((f) => f.status !== 'NOT_CONFIGURED').sort((a, b) => (a.status === 'OK' ? 1 : 0) - (b.status === 'OK' ? 1 : 0) || a.symbol.localeCompare(b.symbol)).map((f) => (
+              {feeds.filter((f) => f.status !== 'NOT_CONFIGURED' && f.token).sort((a, b) => (a.status === 'OK' ? 1 : 0) - (b.status === 'OK' ? 1 : 0) || a.symbol.localeCompare(b.symbol)).map((f) => (
                 <div key={f.feed ?? f.symbol} className="rounded-xl border border-line-2 bg-panel-2 px-3 py-2 flex flex-col gap-1">
                   <div className="flex items-center justify-between"><span className="text-[12px] font-semibold">{f.symbol}</span><span className={`w-1.5 h-1.5 rounded-full ${f.status === 'OK' ? 'bg-up' : f.status === 'MARKET_CLOSED' ? 'bg-ink-4' : 'bg-warn'}`} /></div>
                   <div className="num text-[13px]">{f.answer != null ? usd(f.answer) : '—'}</div>
@@ -78,7 +78,7 @@ export default function Desk() {
               ))}
             </div>
           )}
-          <div className="text-[11px] text-ink-3 mt-3">{feeds.filter((f) => f.status === 'NOT_CONFIGURED').length} tokens have no Chainlink feed{data?.oracle.source === 'rpc' ? ' · read straight from the feed contracts (Stock Token API off)' : ''}</div>
+          <div className="text-[11px] text-ink-3 mt-3">{feeds.filter((f) => f.token && f.status === 'NOT_CONFIGURED').length} tokens have no Chainlink feed · {feeds.filter((f) => !f.token).length} non-stock feeds registered (USDG, ETH, BTC)…{data?.oracle.source === 'rpc' ? ' · read straight from the feed contracts (Stock Token API off)' : ''}</div>
         </Card>
         <Card title="Recent corporate actions" right={<Link to="/events" className="text-[12px] text-accent font-medium">All events</Link>}>
           {recentActions.length === 0 ? <Empty>No actions on record.</Empty> : (

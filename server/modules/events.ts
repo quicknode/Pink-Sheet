@@ -1,32 +1,33 @@
 /** Events: corporate actions with per-wallet impact (shares gained at each multiplier change). */
 import { encodeFunctionData, type Address, type Hex } from 'viem'
 import { getCorporateActions, getStockTokenBalances, type CorporateAction } from '../stock/api.js'
-import { tokenByAddress, stockAbi } from '../stock/registry.js'
+import { tokenByAddress, stockAbi, parseDecimal18 } from '../stock/registry.js'
 import { rpcBatch, hexBlock, firstBlockAtOrAfter } from '../rpc/client.js'
 
 export type WalletEvent = CorporateAction & { effectiveBlock: number; sharesBefore: number | null; sharesAfter: number | null; sharesGained: number | null; usdAtBlock: number | null }
 
-/** For a wallet, every past action on the tokens it holds, with the shares it gained. Two eth_calls per action, batched. */
+/** For a wallet, every past action on the tokens it holds, with the shares it gained.
+ *  Gain = raw balance at the effective block x (new - old multiplier): immune to transfers landing in the same block. */
 export async function walletEvents(wallet: Address): Promise<WalletEvent[]> {
   const now = await getStockTokenBalances(wallet, 'latest')
   const held = new Map(now.holdings.map((h) => [h.token.toLowerCase(), h]))
   if (!held.size) return []
   const { actions } = await getCorporateActions({ addresses: [...held.keys()] as Address[], limit: 200 })
   const past = actions.filter((a) => !a.scheduled && held.has(a.token.toLowerCase()))
-  // the multiplier switches at effectiveAt (the getter checks block.timestamp), which can be later than the block that announced it
   const blocks = await Promise.all(past.map((a) => firstBlockAtOrAfter(a.effectiveAt)))
-  const data = encodeFunctionData({ abi: stockAbi, functionName: 'balanceOfUI', args: [wallet] })
-  const res = await rpcBatch<Hex>(past.flatMap((a, i) => [
-    { method: 'eth_call', params: [{ to: a.token, data }, hexBlock(blocks[i] - 1)] },
-    { method: 'eth_call', params: [{ to: a.token, data }, hexBlock(blocks[i])] },
-  ]))
-  return past.map((a, i) => {
-    const b = res[i * 2]; const af = res[i * 2 + 1]
-    if (!b || !af) return { ...a, effectiveBlock: blocks[i], sharesBefore: null, sharesAfter: null, sharesGained: null, usdAtBlock: null }
-    const sb = Number(BigInt(b)) / 1e18; const sa = Number(BigInt(af)) / 1e18
+  const data = encodeFunctionData({ abi: stockAbi, functionName: 'balanceOf', args: [wallet] })
+  const res = await rpcBatch<Hex>(past.map((a, i) => ({ method: 'eth_call', params: [{ to: a.token, data }, hexBlock(blocks[i])] })))
+  const out: WalletEvent[] = []
+  past.forEach((a, i) => {
+    const r = res[i]
+    if (!r) { out.push({ ...a, effectiveBlock: blocks[i], sharesBefore: null, sharesAfter: null, sharesGained: null, usdAtBlock: null }); return }
+    const raw = BigInt(r); if (raw === 0n) return   // not held at the time
+    const oldM = parseDecimal18(a.oldMultiplier); const newM = parseDecimal18(a.newMultiplier)
+    const sb = Number((raw * oldM) / 10n ** 18n) / 1e18; const sa = Number((raw * newM) / 10n ** 18n) / 1e18
     const price = held.get(a.token.toLowerCase())?.priceUsd ?? null
-    return { ...a, effectiveBlock: blocks[i], sharesBefore: sb, sharesAfter: sa, sharesGained: sa - sb, usdAtBlock: price != null ? (sa - sb) * price : null }
+    out.push({ ...a, effectiveBlock: blocks[i], sharesBefore: sb, sharesAfter: sa, sharesGained: sa - sb, usdAtBlock: price != null ? (sa - sb) * price : null })
   })
+  return out
 }
 
 /** Share counts of candidate wallets just before and at a block (used by Events pages). */
