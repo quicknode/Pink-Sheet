@@ -5,8 +5,8 @@
  */
 import { parseAbiItem, type Address, type Hex, decodeEventLog } from 'viem'
 import { rpc, client, hexBlock, onHead, latestHead, finalityTags, blockTimestamp } from '../rpc/client.js'
-import { allTokens, tokenByAddress } from '../stock/registry.js'
-import { getOracleHealth, type FeedHealth } from '../stock/api.js'
+import { allTokens, tokenByAddress, hasStockTokenApi } from '../stock/registry.js'
+import { getOracleHealth, getTransactionFinality, type FeedHealth } from '../stock/api.js'
 import { db, meta } from '../store/db.js'
 import { config } from '../config.js'
 
@@ -80,6 +80,7 @@ export async function ingestFromStream(logs: any[]) {
 
 export function startFlight() {
   refreshPrices(); setInterval(refreshPrices, 60_000)
+  setInterval(() => learnPostedBoundary().catch(() => {}), 5_000)
   let lastRun = 0
   if (config.streamsOnly) { console.log('flight: transfers arrive via Streams webhook, log polling off'); return }
   onHead(async (h) => {
@@ -99,11 +100,30 @@ export function startFlight() {
   })
 }
 
+/** Highest block known to be inside a posted batch, learned from qn_getTransactionFinality on recent transfers. */
+let postedUpTo = 0
+export const postedBoundary = () => postedUpTo
+async function learnPostedBoundary() {
+  if (!hasStockTokenApi()) return
+  const t = finalityTags(); if (!t) return
+  const now = Math.floor(Date.now() / 1000)
+  // two probes: the newest transfer, and the newest one older than 45 s (batches post roughly every 40 s)
+  const newest = db.prepare('select txHash, block from transfers where block > ? order by block desc limit 1').get(Math.max(postedUpTo, t.safe)) as any
+  const older = db.prepare('select txHash, block from transfers where block > ? and ts < ? order by block desc limit 1').get(Math.max(postedUpTo, t.safe), now - 45) as any
+  for (const r of [older, newest].filter(Boolean)) {
+    try {
+      const f = await getTransactionFinality(r.txHash)
+      if (f.stage !== 'SOFT' && f.stage !== 'REORGED') postedUpTo = Math.max(postedUpTo, r.block)
+    } catch { /* probe only */ }
+  }
+}
+
 export function stageFor(block: number): FlightRow['stage'] {
   const t = finalityTags(); if (!t) return 'SOFT'
   if (block <= t.finalized) return 'FINALIZED'
   if (block <= t.safe) return 'SAFE'
-  return 'POSTED'   // batch posting is ~40 s; without the API we cannot distinguish SOFT from POSTED per tx
+  if (postedUpTo && block > postedUpTo) return 'SOFT'
+  return 'POSTED'
 }
 
 /** Transfers not yet finalized, newest first. */

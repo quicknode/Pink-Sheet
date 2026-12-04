@@ -28,6 +28,13 @@ npm install && npm --prefix web install
 npm run dev              # server on :8790, web on :5190
 ```
 
+With the Quicknode CLI installed (`qn`), fill `.env` from an existing endpoint without copying tokens by hand:
+
+```
+qn endpoint list -o json                 # find a robinhood-mainnet endpoint id
+qn endpoint urls <id> -o json            # http_url and wss_url go into .env
+```
+
 Without `ROBINHOOD_RPC` the server uses Quicknode's docs demo endpoint, which has no add-ons and is rate limited. Enable the **Stock Token API** add-on on your endpoint for full corporate action history, Robinhood-matched action types, finality estimates, and USD valuations for every token. Enable the **Explorer API** add-on for full transfer history in Wallet.
 
 ## Data sources (Quicknode first)
@@ -50,4 +57,4 @@ No third-party indexer is in the path. Chain ID 4663. Morpho Blue `0x9D53d5E3bd5
 QN_API_KEY=... STREAMS_WEBHOOK_URL=https://your-host/webhooks/streams STREAMS_SECRET=... node scripts/create-stream.mjs
 ```
 
-creates a Stream on `robinhood-mainnet` (dataset `logs`) with the bundled filter, delivering stock token transfers and Morpho Blue events to the server. Set `STREAMS_ONLY=1` to stop the `eth_getLogs` collector once the Stream is live. The Morpho index backfills from block 286 on first start (about 13k ranges of 10k blocks, batched), then follows the head.
+creates a Stream on `robinhood-mainnet` (dataset `logs`) with the bundled filter; `qn stream create --network robinhood-mainnet --dataset logs --filter-file scripts/streams-filter.js --filter-language javascript --webhook <url> --end -1` does the same from the CLI, and `qn stream test-filter` checks the filter against any block first. The server needs a public URL for the webhook, so this is for a hosted deploy, delivering stock token transfers and Morpho Blue events to the server. Set `STREAMS_ONLY=1` to stop the `eth_getLogs` collector once the Stream is live. The Morpho index backfills from block 286 on first start (about 13k ranges of 10k blocks, batched), then follows the head.
