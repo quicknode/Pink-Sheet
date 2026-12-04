@@ -20,4 +20,6 @@ export const config = {
   chainlinkFeedsJson: 'https://reference-data-directory.vercel.app/feeds-robinhood-mainnet.json',
   morphoGraphql: 'https://api.morpho.org/graphql',
   usingDemoRpc: !process.env.ROBINHOOD_RPC,
+  // Robinhood's public RPC, used only as a secondary source for historical block headers when the primary is a shared endpoint
+  publicRpc: 'https://rpc.mainnet.chain.robinhood.com',
 }

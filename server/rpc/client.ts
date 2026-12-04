@@ -13,6 +13,8 @@ export const robinhoodChain = defineChain({
 export const client = createPublicClient({ chain: robinhoodChain, transport: http(config.rpc, { batch: true, timeout: 30_000 }) })
 
 /** Raw JSON-RPC for methods viem does not type (qn_*, eth_simulateV1, debug_*). */
+export let endpointHealth: { ok: boolean; message: string; at: number } = { ok: true, message: '', at: 0 }
+
 // Shared endpoints (the docs demo) allow 5 requests/second; pace requests so retries are the exception.
 const PACE_MS = config.usingDemoRpc ? 230 : 0
 let nextSlot = 0
@@ -30,8 +32,9 @@ export async function rpc<T = unknown>(method: string, params: unknown[] = []): 
     const body = (await res.json().catch(() => ({ error: { code: -1, message: `bad response ${res.status}` } }))) as any
     // Quicknode's rate-limit reply is a bare { code, message } with no "error" wrapper
     const err = body?.error ?? (body && typeof body.code === 'number' && body.message && !('result' in body) ? { code: body.code, message: body.message } : null)
-    if (!err) return body.result as T
+    if (!err) { if (!endpointHealth.ok) endpointHealth = { ok: true, message: '', at: Date.now() }; return body.result as T }
     lastErr = Object.assign(new Error(err.message), { code: err.code, data: err.data })
+    if (err.code === -32003 || /daily request limit/i.test(err.message)) { endpointHealth = { ok: false, message: 'endpoint daily request limit reached', at: Date.now() }; throw lastErr }
     const transient = res.status === 429 || err.code === -32007 || /limit|rate|too many|timeout|busy/i.test(err.message)
     if (!transient) throw lastErr
     await new Promise((r) => setTimeout(r, 500 * (attempt + 1)))
@@ -119,7 +122,7 @@ export function startHeads() {
       const b = await rpc<any>('eth_getBlockByNumber', ['latest', false])
       if (b) emit(parseHeader(b))
     } catch (e) { /* transient */ }
-    setTimeout(poll, config.wss ? 5000 : 500)
+    setTimeout(poll, config.wss ? 5000 : (config.usingDemoRpc ? 2500 : 500))
   }
   poll()
 }
@@ -138,7 +141,7 @@ export function startFinalityTags() {
       ])
       if (l && s && f) tags = { latest: Number(l.number), safe: Number(s.number), finalized: Number(f.number), at: Date.now() }
     } catch (e) { console.error('finality tags', (e as Error).message) }
-    setTimeout(tick, 4000)
+    setTimeout(tick, config.usingDemoRpc ? 12000 : 4000)
   }
   tick()
 }
@@ -147,7 +150,13 @@ export function startFinalityTags() {
 const tsCache = new Map<number, number>()
 export async function blockTimestamp(n: number): Promise<number> {
   const c = tsCache.get(n); if (c) return c
-  const b = await getBlock(hexBlock(n))
+  let b: any = null
+  if (config.usingDemoRpc) {
+    // keep the shared endpoint's budget for state reads; headers can come from the public node
+    const res = await fetch(config.publicRpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getBlockByNumber', params: [hexBlock(n), false] }) }).then((r) => r.json()).catch(() => null)
+    b = res?.result ?? null
+  }
+  if (!b) b = await getBlock(hexBlock(n))
   const t = Number(b.timestamp); tsCache.set(n, t); return t
 }
 const blockAtCache = new Map<number, number>()

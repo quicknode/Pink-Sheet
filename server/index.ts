@@ -4,7 +4,7 @@ import { streamSSE } from 'hono/streaming'
 import { serve } from '@hono/node-server'
 import { isAddress, isHex, type Address, type Hex } from 'viem'
 import { config } from './config.js'
-import { startHeads, startFinalityTags, onHead, latestHead, finalityTags, blockAtTime, rpc, hexBlock, setBlockAtPersistence } from './rpc/client.js'
+import { startHeads, startFinalityTags, onHead, latestHead, finalityTags, blockAtTime, rpc, hexBlock, setBlockAtPersistence, endpointHealth } from './rpc/client.js'
 import { meta } from './store/db.js'
 import { startRegistry, allTokens, tokenBySymbol, tokenByAddress, hasStockTokenApi, registryUpdatedAt } from './stock/registry.js'
 import { getStockTokenBalances, getOracleHealth, getTransactionFinality, getCorporateActions } from './stock/api.js'
@@ -20,7 +20,7 @@ const blockTagParam = (s: string | undefined) => (!s || s === 'latest' || s === 
 
 app.get('/api/status', (c) => c.json({
   chainId: config.chainId, rpc: config.usingDemoRpc ? 'docs-demo (no add-ons)' : 'configured', wss: !!config.wss,
-  stockTokenApi: hasStockTokenApi(), head: latestHead(), finality: finalityTags(), tokens: allTokens().length, registryUpdatedAt: registryUpdatedAt(),
+  stockTokenApi: hasStockTokenApi(), endpoint: endpointHealth, head: latestHead(), finality: finalityTags(), tokens: allTokens().length, registryUpdatedAt: registryUpdatedAt(),
 }))
 
 app.get('/api/tokens', (c) => c.json(allTokens().map((t) => ({ ...t, multiplier: t.multiplier.toString() }))))
@@ -76,7 +76,7 @@ app.get('/api/stream', (c) => streamSSE(c, async (stream) => {
   const send = (event: string, data: unknown) => stream.writeSSE({ event, data: JSON.stringify(data) })
   const off = onHead((h) => { send('head', { head: h, finality: finalityTags() }) })
   const iv = setInterval(() => { const f = inFlight(40); if (f.count !== lastCount) { lastCount = f.count; send('flight', f) } }, 2000)
-  await send('hello', { head: latestHead(), finality: finalityTags(), stockTokenApi: hasStockTokenApi() })
+  await send('hello', { head: latestHead(), finality: finalityTags(), stockTokenApi: hasStockTokenApi(), endpoint: endpointHealth })
   stream.onAbort(() => { off(); clearInterval(iv) })
   while (true) { await stream.sleep(15000); await send('ping', Date.now()) }
 }))

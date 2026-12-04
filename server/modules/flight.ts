@@ -8,6 +8,7 @@ import { rpc, client, hexBlock, onHead, latestHead, finalityTags, blockTimestamp
 import { allTokens, tokenByAddress } from '../stock/registry.js'
 import { getOracleHealth, type FeedHealth } from '../stock/api.js'
 import { db, meta } from '../store/db.js'
+import { config } from '../config.js'
 
 const transferEvent = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)')
 const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
@@ -57,7 +58,7 @@ export function startFlight() {
   refreshPrices().catch(() => {}); setInterval(() => refreshPrices().catch(() => {}), 60_000)
   let lastRun = 0
   onHead(async (h) => {
-    if (scanning || Date.now() - lastRun < 2500) return
+    if (scanning || Date.now() - lastRun < (config.usingDemoRpc ? 8000 : 2500)) return
     scanning = true; lastRun = Date.now()
     try {
       if (!lastScanned) lastScanned = h.number - BACKFILL_BLOCKS
