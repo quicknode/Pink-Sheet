@@ -1,0 +1,33 @@
+export const api = async <T,>(path: string, init?: RequestInit): Promise<T> => {
+  const r = await fetch(`/api${path}`, init)
+  const j = await r.json()
+  if (!r.ok) throw new Error(j.error ?? r.statusText)
+  return j as T
+}
+export const post = <T,>(path: string, body: unknown) => api<T>(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+
+export type Head = { number: number; hash: string; timestamp: number; l1BlockNumber?: number }
+export type Finality = { latest: number; safe: number; finalized: number; at: number }
+export type Session = { name: 'OVERNIGHT' | 'PRE' | 'REGULAR' | 'POST' | 'CLOSED'; nextChangeAt: number; mintWindowOpen: boolean; nextMintWindowChangeAt: number; calendarCovered: boolean }
+export type Feed = { feed: string | null; symbol: string; token: string; answer: number | null; updatedAt: number | null; ageSeconds: number | null; status: string; stale: boolean; oraclePaused: boolean; heartbeatSeconds: number | null }
+export type Oracle = { blockNumber: number; blockHash: string | null; sequencer: { status: string; latestBlockAgeSeconds: number | null; operatorStatus: { status: string } | null }; session: Session; feeds: Feed[]; warnings: string[]; source: 'api' | 'rpc' }
+export type FlightRow = { txHash: string; logIndex: number; block: number; ts: number; token: string; symbol: string; from: string; to: string; raw: string; shares: number; usd: number | null; stage: 'SOFT' | 'POSTED' | 'SAFE' | 'FINALIZED'; ageSeconds: number }
+export type Flight = { rows: FlightRow[]; valueUsd: number; count: number; lagBlocks: number; byStage: { stage: string; count: number; usd: number }[] }
+export type Action = { token: string; symbol: string; effectiveAt: number; blockNumber?: number | null; oldMultiplier: string; newMultiplier: string; ratio: string; type: string; typeSource: string; scheduled: boolean }
+export type Desk = { head: Head | null; finality: Finality | null; oracle: Oracle; inFlight: Flight; actions: Action[]; volume: { symbol: string; count: number; shares: number; usd: number }[]; tokens: number }
+export type Token = { address: string; symbol: string; name: string; status: string; multiplier: string; multiplierDecimal: string; pendingMultiplier?: string; feed?: string; feed247?: string; kind: string; logoUrl?: string; tradingCapabilities?: Record<string, { whole: string; fractional: string }> }
+export type Holding = { token: string; symbol: string; balanceRaw: string; uiMultiplierDecimal: string; balanceUi: string; balanceUiDecimal: string; priceUsd: number | null; priceUpdatedAt: number | null; valueUsd: number | null }
+export type Balances = { blockNumber: number; blockHash: string | null; holdings: Holding[]; totalValueUsd: number | null; totalValueUsdComplete: boolean; warnings: string[]; source: 'api' | 'rpc' }
+export type WalletEvent = Action & { sharesBefore: number | null; sharesAfter: number | null; sharesGained: number | null; usdAtBlock: number | null }
+export type Wallet = { balances: Balances; transfers: FlightRow[]; events: WalletEvent[] }
+export type Scenario = { id: string; name: string; description: string; param?: { name: string; default: number; min: number; max: number; step: number } }
+export type Market = { marketId: string; symbol: string; token: string; loanToken: string; loanSymbol: string; oracle: string; lltv: number; creationBlock: number; borrowUsd?: number; supplyUsd?: number }
+export type Protocols = { markets: Market[]; bySymbol: { symbol: string; markets: number; borrowUsd: number }[]; updatedAt: number }
+export type Borrower = { user: string; collateralRaw: string; collateralShares: number; borrowAssets: number; ltvBefore: number; ltvAfter: number; liquidatableBefore: boolean; liquidatableAfter: boolean }
+export type DrillResult = {
+  id?: number; scenario: string; param: number; symbol: string; block: number; createdAt: number
+  markets: { marketId: string; loanSymbol: string; lltv: number; oracle: string; priceBefore: string; priceAfter: string; priceChangePct: number; multiplierAware: boolean; reverted: boolean; behavior: 'adjusts' | 'halts' | 'misprices' | 'moves'; borrowers: Borrower[]; borrowersAtRiskAfter: number; borrowersAtRiskBefore: number; debtAtRiskUsd: number; collateralUsdBefore: number; collateralUsdAfter: number }[]
+  notes: string[]; evidence: { oracle: string; reads: { address: string; label: string }[] }[]
+  summary: { marketsTested: number; borrowersTested: number; newlyLiquidatable: number; debtAtRiskUsd: number; collateralValueLostUsd: number; worstMarket?: string }
+}
+export type Status = { chainId: number; rpc: string; wss: boolean; stockTokenApi: boolean; head: Head | null; finality: Finality | null; tokens: number }

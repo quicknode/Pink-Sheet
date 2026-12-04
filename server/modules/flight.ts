@@ -1,0 +1,114 @@
+/**
+ * Flight: every stock token Transfer, tracked from the sequencer to Ethereum finality.
+ * Logs are pulled per block range (eth_getLogs, 10k block cap), decoded into shares and USD,
+ * stored in SQLite, and classified against the safe/finalized tags on every head.
+ */
+import { parseAbiItem, type Address, type Hex, decodeEventLog } from 'viem'
+import { rpc, client, hexBlock, onHead, latestHead, finalityTags, blockTimestamp } from '../rpc/client.js'
+import { allTokens, tokenByAddress } from '../stock/registry.js'
+import { getOracleHealth, type FeedHealth } from '../stock/api.js'
+import { db, meta } from '../store/db.js'
+
+const transferEvent = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)')
+const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
+
+export type Transfer = { txHash: Hex; logIndex: number; block: number; ts: number; token: Address; symbol: string; from: Address; to: Address; raw: string; shares: number; usd: number | null }
+export type FlightRow = Transfer & { stage: 'SOFT' | 'POSTED' | 'SAFE' | 'FINALIZED'; ageSeconds: number }
+
+const ins = db.prepare('insert or ignore into transfers(txHash, logIndex, block, ts, token, symbol, fromAddr, toAddr, raw, shares, usd) values (?,?,?,?,?,?,?,?,?,?,?)')
+let prices = new Map<string, { usd: number; multiplier: bigint }>()   // by token address (lowercase)
+let scanning = false
+let lastScanned = Number(meta.get('flight.lastScanned') ?? 0)
+const BACKFILL_BLOCKS = 60 * 60 * 10 * 2   // ~2 hours at 10 blocks/s on first start
+
+async function refreshPrices() {
+  const oh = await getOracleHealth('latest')
+  const next = new Map<string, { usd: number; multiplier: bigint }>()
+  for (const f of oh.feeds as FeedHealth[]) {
+    const t = tokenByAddress(f.token); if (!t || f.answer == null) continue
+    next.set(t.address.toLowerCase(), { usd: f.answer, multiplier: t.multiplier })
+  }
+  prices = next
+}
+export const priceOf = (token: string) => prices.get(token.toLowerCase())
+
+async function scan(from: number, to: number) {
+  const addrs = allTokens().map((t) => t.address)
+  const logs = await rpc<any[]>('eth_getLogs', [{ address: addrs, topics: [TRANSFER_TOPIC], fromBlock: hexBlock(from), toBlock: hexBlock(to) }])
+  const tsByBlock = new Map<number, number>()
+  const rows: Transfer[] = []
+  for (const l of logs) {
+    const t = tokenByAddress(l.address); if (!t) continue
+    const { args } = decodeEventLog({ abi: [transferEvent], data: l.data, topics: l.topics })
+    const block = Number(l.blockNumber)
+    let ts = tsByBlock.get(block)
+    if (ts === undefined) { ts = l.blockTimestamp ? Number(l.blockTimestamp) : await blockTimestamp(block); tsByBlock.set(block, ts) }
+    const raw = args.value as bigint
+    const shares = Number((raw * t.multiplier) / 10n ** 18n) / 1e18
+    const p = prices.get(t.address.toLowerCase())
+    rows.push({ txHash: l.transactionHash, logIndex: Number(l.logIndex), block, ts, token: t.address, symbol: t.symbol, from: args.from as Address, to: args.to as Address, raw: raw.toString(), shares, usd: p ? shares * p.usd : null })
+  }
+  const tx = db.prepare('begin'); const commit = db.prepare('commit')
+  tx.run(); for (const r of rows) ins.run(r.txHash, r.logIndex, r.block, r.ts, r.token, r.symbol, r.from, r.to, r.raw, r.shares, r.usd); commit.run()
+  return rows.length
+}
+
+export function startFlight() {
+  refreshPrices().catch(() => {}); setInterval(() => refreshPrices().catch(() => {}), 60_000)
+  let lastRun = 0
+  onHead(async (h) => {
+    if (scanning || Date.now() - lastRun < 2500) return
+    scanning = true; lastRun = Date.now()
+    try {
+      if (!lastScanned) lastScanned = h.number - BACKFILL_BLOCKS
+      while (lastScanned < h.number) {
+        const to = Math.min(h.number, lastScanned + 9_999)
+        const from = lastScanned + 1
+        const n = await scan(from, to)
+        lastScanned = to; meta.set('flight.lastScanned', String(lastScanned))
+        if (n && to - from > 500) console.log(`flight: ${n} transfers in ${from}..${to}`)
+      }
+    } catch (e) { console.error('flight scan', (e as Error).message) }
+    finally { scanning = false }
+  })
+}
+
+export function stageFor(block: number): FlightRow['stage'] {
+  const t = finalityTags(); if (!t) return 'SOFT'
+  if (block <= t.finalized) return 'FINALIZED'
+  if (block <= t.safe) return 'SAFE'
+  return 'POSTED'   // batch posting is ~40 s; without the API we cannot distinguish SOFT from POSTED per tx
+}
+
+/** Transfers not yet finalized, newest first. */
+export type StageCount = { stage: FlightRow['stage']; count: number; usd: number }
+export function inFlight(limit = 200): { rows: FlightRow[]; valueUsd: number; count: number; lagBlocks: number; byStage: StageCount[] } {
+  const t = finalityTags(); const head = latestHead()
+  const since = t ? t.finalized : (head ? head.number - 20_000 : 0)
+  const all = db.prepare('select * from transfers where block > ? order by block desc, logIndex desc').all(since) as any[]
+  const now = Math.floor(Date.now() / 1000)
+  const rows = all.slice(0, limit).map((r) => toRow(r, now))
+  const byStage: StageCount[] = (['SOFT', 'POSTED', 'SAFE', 'FINALIZED'] as const).map((stage) => ({ stage, count: 0, usd: 0 }))
+  for (const r of all) { const st = byStage.find((b) => b.stage === stageFor(r.block))!; st.count++; st.usd += r.usd ?? 0 }
+  return { rows, valueUsd: all.reduce((s, r) => s + (r.usd ?? 0), 0), count: all.length, lagBlocks: head && t ? head.number - t.finalized : 0, byStage }
+}
+export function recent(limit = 100): FlightRow[] {
+  const now = Math.floor(Date.now() / 1000)
+  return (db.prepare('select * from transfers order by block desc, logIndex desc limit ?').all(limit) as any[]).map((r) => toRow(r, now))
+}
+export function transfersForWallet(wallet: string, limit = 500): FlightRow[] {
+  const now = Math.floor(Date.now() / 1000)
+  return (db.prepare('select * from transfers where lower(fromAddr) = ? or lower(toAddr) = ? order by block desc limit ?').all(wallet.toLowerCase(), wallet.toLowerCase(), limit) as any[]).map((r) => toRow(r, now))
+}
+export function transfersForTx(txHash: string): FlightRow[] {
+  const now = Math.floor(Date.now() / 1000)
+  return (db.prepare('select * from transfers where txHash = ? order by logIndex').all(txHash) as any[]).map((r) => toRow(r, now))
+}
+function toRow(r: any, now: number): FlightRow {
+  return { txHash: r.txHash, logIndex: r.logIndex, block: r.block, ts: r.ts, token: r.token, symbol: r.symbol, from: r.fromAddr, to: r.toAddr, raw: r.raw, shares: r.shares, usd: r.usd, stage: stageFor(r.block), ageSeconds: now - r.ts }
+}
+/** Volume per symbol over the last N seconds. */
+export function volume(seconds = 3600): { symbol: string; count: number; shares: number; usd: number }[] {
+  const since = Math.floor(Date.now() / 1000) - seconds
+  return db.prepare('select symbol, count(*) as count, sum(shares) as shares, sum(coalesce(usd,0)) as usd from transfers where ts > ? group by symbol order by usd desc').all(since) as any[]
+}
