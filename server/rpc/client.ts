@@ -13,16 +13,28 @@ export const robinhoodChain = defineChain({
 export const client = createPublicClient({ chain: robinhoodChain, transport: http(config.rpc, { batch: true, timeout: 30_000 }) })
 
 /** Raw JSON-RPC for methods viem does not type (qn_*, eth_simulateV1, debug_*). */
+// Shared endpoints (the docs demo) allow 5 requests/second; pace requests so retries are the exception.
+const PACE_MS = config.usingDemoRpc ? 230 : 0
+let nextSlot = 0
+async function pace() {
+  if (!PACE_MS) return
+  const now = Date.now(); const at = Math.max(now, nextSlot); nextSlot = at + PACE_MS
+  if (at > now) await new Promise((r) => setTimeout(r, at - now))
+}
+
 export async function rpc<T = unknown>(method: string, params: unknown[] = []): Promise<T> {
   let lastErr: any = null
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    await pace()
     const res = await fetch(config.rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })
-    const body = (await res.json().catch(() => ({ error: { code: -1, message: `bad response ${res.status}` } }))) as { result?: T; error?: { code: number; message: string; data?: unknown } }
-    if (!body.error) return body.result as T
-    lastErr = Object.assign(new Error(body.error.message), { code: body.error.code, data: body.error.data })
-    const transient = res.status === 429 || /limit|rate|too many|timeout|busy/i.test(body.error.message)
+    const body = (await res.json().catch(() => ({ error: { code: -1, message: `bad response ${res.status}` } }))) as any
+    // Quicknode's rate-limit reply is a bare { code, message } with no "error" wrapper
+    const err = body?.error ?? (body && typeof body.code === 'number' && body.message && !('result' in body) ? { code: body.code, message: body.message } : null)
+    if (!err) return body.result as T
+    lastErr = Object.assign(new Error(err.message), { code: err.code, data: err.data })
+    const transient = res.status === 429 || err.code === -32007 || /limit|rate|too many|timeout|busy/i.test(err.message)
     if (!transient) throw lastErr
-    await new Promise((r) => setTimeout(r, 400 * (attempt + 1)))
+    await new Promise((r) => setTimeout(r, 500 * (attempt + 1)))
   }
   throw lastErr
 }
@@ -30,9 +42,17 @@ export async function rpc<T = unknown>(method: string, params: unknown[] = []): 
 /** JSON-RPC batch: one HTTP request, results in order (null where a call errored). */
 export async function rpcBatch<T = unknown>(calls: { method: string; params: unknown[] }[]): Promise<(T | null)[]> {
   if (!calls.length) return []
-  const res = await fetch(config.rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(calls.map((c, i) => ({ jsonrpc: '2.0', id: i, method: c.method, params: c.params }))) })
-  const body = (await res.json()) as any
-  if (!Array.isArray(body)) throw new Error(body?.error?.message ?? 'batch failed')
+  let body: any = null
+  for (let attempt = 0; attempt < 6; attempt++) {
+    await pace()
+    const res = await fetch(config.rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(calls.map((c, i) => ({ jsonrpc: '2.0', id: i, method: c.method, params: c.params }))) })
+    body = await res.json().catch(() => null)
+    if (Array.isArray(body)) break
+    const msg = body?.error?.message ?? body?.message ?? 'batch failed'
+    if (!(res.status === 429 || body?.code === -32007 || /limit|rate/i.test(msg))) throw new Error(msg)
+    await new Promise((r) => setTimeout(r, 500 * (attempt + 1)))
+  }
+  if (!Array.isArray(body)) throw new Error('batch failed after retries')
   const out: (T | null)[] = new Array(calls.length).fill(null)
   for (const b of body) if (typeof b.id === 'number' && !b.error) out[b.id] = b.result
   return out
