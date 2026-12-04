@@ -52,7 +52,7 @@ app.get('/api/wallet/:addr', async (c) => {
   const a = c.req.param('addr') as Address
   if (!isAddress(a)) return bad(c, 'not an address')
   const tag = blockTagParam(c.req.query('block'))
-  const [bal, ev] = await Promise.all([getStockTokenBalances(a, tag, { includeZero: false }), walletEvents(a).catch(() => [])])
+  const [bal, ev] = await Promise.all([getStockTokenBalances(a, tag, { includeZero: false }), walletEvents(a).catch((e) => { console.error('wallet events', a, e.stack ?? e.message); return [] })])
   return c.json({ balances: bal, transfers: transfersForWallet(a), events: ev })
 })
 

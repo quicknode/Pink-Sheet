@@ -115,7 +115,12 @@ export function startFinalityTags() {
 const tsCache = new Map<number, number>()
 export async function blockTimestamp(n: number): Promise<number> {
   const c = tsCache.get(n); if (c) return c
-  const b = await rpc<any>('eth_getBlockByNumber', [hexBlock(n), false])
+  let b: any = null
+  for (let attempt = 0; attempt < 4 && !b; attempt++) {
+    b = await rpc<any>('eth_getBlockByNumber', [hexBlock(n), false]).catch(() => null)
+    if (!b) await new Promise((r) => setTimeout(r, 300 * (attempt + 1)))
+  }
+  if (!b) throw new Error(`block ${n} unavailable`)
   const t = Number(b.timestamp); tsCache.set(n, t); return t
 }
 const blockAtCache = new Map<number, number>()

@@ -7,6 +7,22 @@ import { rpc, rpcBatch, client, hexBlock, finalityTags, latestHead, type BlockTa
 import { allTokens, tokenByAddress, hasStockTokenApi, stockAbi, formatDecimal18 } from './registry.js'
 import { config } from '../config.js'
 
+
+/** viem multicall with one retry pass over the calls that failed (rate limits on shared endpoints fail whole batches). */
+async function multicallRetry(contracts: any[], blockNumber?: bigint) {
+  const res = await client.multicall({ contracts, allowFailure: true, blockNumber, batchSize: 2048 })
+  const failed = res.map((r, i) => (r.status === 'failure' ? i : -1)).filter((i) => i >= 0)
+  if (failed.length && failed.length < contracts.length) {
+    await new Promise((r) => setTimeout(r, 600))
+    const again = await client.multicall({ contracts: failed.map((i) => contracts[i]), allowFailure: true, blockNumber, batchSize: 2048 })
+    again.forEach((r, k) => { if (r.status === 'success') res[failed[k]] = r })
+  } else if (failed.length === contracts.length) {
+    await new Promise((r) => setTimeout(r, 1000))
+    return client.multicall({ contracts, allowFailure: true, blockNumber, batchSize: 2048 })
+  }
+  return res
+}
+
 const feedAbi = parseAbi(['function latestRoundData() view returns (uint80,int256,uint256,uint256,uint80)', 'function decimals() view returns (uint8)'])
 
 export type Holding = {
@@ -28,7 +44,7 @@ export async function getStockTokenBalances(wallet: Address, blockTag: BlockTag 
     { address: t.address, abi: stockAbi, functionName: 'balanceOfUI' as const, args: [wallet] },
     { address: t.address, abi: stockAbi, functionName: 'uiMultiplier' as const },
   ])
-  const res = await client.multicall({ contracts: calls, allowFailure: true, blockNumber })
+  const res = await multicallRetry(calls, blockNumber)
   const holdings: Holding[] = []
   const feedCalls: { i: number; address: Address }[] = []
   toks.forEach((t, i) => {
@@ -40,7 +56,7 @@ export async function getStockTokenBalances(wallet: Address, blockTag: BlockTag 
     if (t.feed) feedCalls.push({ i: holdings.length - 1, address: t.feed })
   })
   if (feedCalls.length) {
-    const fr = await client.multicall({ contracts: feedCalls.map((f) => ({ address: f.address, abi: feedAbi, functionName: 'latestRoundData' as const })), allowFailure: true, blockNumber })
+    const fr = await multicallRetry(feedCalls.map((f) => ({ address: f.address, abi: feedAbi, functionName: 'latestRoundData' as const })), blockNumber)
     fr.forEach((r, k) => {
       if (r.status !== 'success') return
       const [, answer, , updatedAt] = r.result as [bigint, bigint, bigint, bigint, bigint]
@@ -77,7 +93,7 @@ export async function getOracleHealth(blockTag: BlockTag = 'latest', feeds?: Add
   const session = computeSession(ts)
   const toks = allTokens().filter((t) => t.status === 'ACTIVE')
   const withFeed = toks.filter((t) => t.feed)
-  const fr = await client.multicall({ contracts: withFeed.map((t) => ({ address: t.feed!, abi: feedAbi, functionName: 'latestRoundData' as const })), allowFailure: true, blockNumber: blockTag === 'latest' ? undefined : BigInt(blk.number) })
+  const fr = await multicallRetry(withFeed.map((t) => ({ address: t.feed!, abi: feedAbi, functionName: 'latestRoundData' as const })), blockTag === 'latest' ? undefined : BigInt(blk.number))
   const out: FeedHealth[] = toks.map((t) => {
     const base: FeedHealth = { feed: t.feed ?? null, symbol: t.symbol, token: t.address, answer: null, updatedAt: null, ageSeconds: null, heartbeatSeconds: t.feedHeartbeat ?? null, thresholdSeconds: t.feedHeartbeat ? t.feedHeartbeat + 900 : null, expectedUpdating: session.name !== 'CLOSED', stale: false, oraclePaused: false, status: 'NOT_CONFIGURED' }
     if (!t.feed) return base
