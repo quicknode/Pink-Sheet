@@ -46,6 +46,18 @@ export type BlockTag = 'latest' | 'safe' | 'finalized' | Hex
 
 export const hexBlock = (n: number | bigint) => `0x${BigInt(n).toString(16)}` as Hex
 
+
+/** eth_getBlockByNumber with retries on null results (shared endpoints drop responses under load). */
+export async function getBlock(tag: BlockTag | string): Promise<any> {
+  let b: any = null
+  for (let attempt = 0; attempt < 4 && !b; attempt++) {
+    b = await rpc<any>('eth_getBlockByNumber', [tag, false]).catch(() => null)
+    if (!b) await new Promise((r) => setTimeout(r, 300 * (attempt + 1)))
+  }
+  if (!b) throw new Error(`block ${tag} unavailable`)
+  return b
+}
+
 // ---- head subscription ----------------------------------------------------
 
 export type Head = { number: number; hash: Hex; timestamp: number; l1BlockNumber?: number }
@@ -115,12 +127,7 @@ export function startFinalityTags() {
 const tsCache = new Map<number, number>()
 export async function blockTimestamp(n: number): Promise<number> {
   const c = tsCache.get(n); if (c) return c
-  let b: any = null
-  for (let attempt = 0; attempt < 4 && !b; attempt++) {
-    b = await rpc<any>('eth_getBlockByNumber', [hexBlock(n), false]).catch(() => null)
-    if (!b) await new Promise((r) => setTimeout(r, 300 * (attempt + 1)))
-  }
-  if (!b) throw new Error(`block ${n} unavailable`)
+  const b = await getBlock(hexBlock(n))
   const t = Number(b.timestamp); tsCache.set(n, t); return t
 }
 const blockAtCache = new Map<number, number>()
@@ -134,7 +141,7 @@ export async function blockAtTime(t: number): Promise<number> {
   return b
 }
 async function blockAtTimeUncached(t: number): Promise<number> {
-  const head = latest ?? parseHeader(await rpc<any>('eth_getBlockByNumber', ['latest', false]))
+  const head = latest ?? parseHeader(await getBlock('latest'))
   if (t >= head.timestamp) return head.number
   // ~10 blocks per second; start with a generous bracket
   let hi = head.number

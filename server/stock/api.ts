@@ -3,7 +3,7 @@
  * each with a best-effort fallback computed from raw RPC when the add-on is not enabled.
  */
 import { parseAbi, type Address, type Hex } from 'viem'
-import { rpc, rpcBatch, client, hexBlock, finalityTags, latestHead, type BlockTag } from '../rpc/client.js'
+import { rpc, rpcBatch, client, hexBlock, finalityTags, latestHead, getBlock, type BlockTag } from '../rpc/client.js'
 import { allTokens, tokenByAddress, hasStockTokenApi, stockAbi, formatDecimal18 } from './registry.js'
 import { config } from '../config.js'
 
@@ -66,7 +66,7 @@ export async function getStockTokenBalances(wallet: Address, blockTag: BlockTag 
     })
   }
   const priced = holdings.filter((h) => h.valueUsd !== null)
-  const blk = await rpc<any>('eth_getBlockByNumber', [blockNumber ? hexBlock(blockNumber) : 'latest', false])
+  const blk = await getBlock(blockNumber ? hexBlock(blockNumber) : 'latest')
   return { blockNumber: Number(blk.number), blockHash: blk.hash, holdings, totalValueUsd: priced.reduce((s, h) => s + (h.valueUsd ?? 0), 0), totalValueUsdComplete: priced.length === holdings.length, warnings: ['STOCK_TOKEN_API_OFF'], source: 'rpc' }
 }
 
@@ -87,8 +87,7 @@ export async function getOracleHealth(blockTag: BlockTag = 'latest', feeds?: Add
     const r = await rpc<any>('qn_getOracleHealth', [feeds ? { blockTag, feeds } : { blockTag }])
     return { ...r, blockNumber: Number(r.blockNumber), source: 'api' }
   }
-  const blk = await rpc<any>('eth_getBlockByNumber', [blockTag, false])
-  if (!blk) throw new Error(`block ${blockTag} not available`)
+  const blk = await getBlock(blockTag)
   const ts = Number(blk.timestamp)
   const session = computeSession(ts)
   const toks = allTokens().filter((t) => t.status === 'ACTIVE')
