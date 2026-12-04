@@ -10,11 +10,11 @@ import Scrubber from './components/Scrubber'
 import { blockNum, ago } from './lib/format'
 
 const nav = [
-  { to: '/', label: 'Desk', icon: 'M4 5h16v3H4zM4 10h16v9H4z' },
-  { to: '/flight', label: 'Flight', icon: 'M3 12h12l4-4M15 12l4 4' },
-  { to: '/events', label: 'Events', icon: 'M5 4h14v16H5zM8 2v4M16 2v4M5 9h14' },
-  { to: '/drill', label: 'Drill', icon: 'M12 3l9 16H3zM12 10v4M12 17v.5' },
-  { to: '/wallet', label: 'Wallet', icon: 'M3 7h18v12H3zM15 12h3M3 7l2-3h12l2 3' },
+  { to: '/', label: 'Desk' },
+  { to: '/flight', label: 'Flight' },
+  { to: '/events', label: 'Events' },
+  { to: '/drill', label: 'Drill' },
+  { to: '/wallet', label: 'Wallet' },
 ]
 
 export default function App() {
@@ -22,46 +22,43 @@ export default function App() {
   const [block, setBlock] = useState<number | null>(null)
   const scrub = useMemo(() => ({ block, set: setBlock }), [block])
   const loc = useLocation()
-  const title = nav.find((n) => n.to === loc.pathname)?.label ?? 'Nottingham'
+  const lag = live.head && live.finality ? live.head.number - live.finality.finalized : null
   return (
     <LiveContext.Provider value={live}>
       <ScrubContext.Provider value={scrub}>
-        <div className="h-full flex">
-          <aside className="w-[232px] shrink-0 border-r border-line bg-panel flex flex-col">
-            <div className="h-16 flex items-center gap-3 px-5 border-b border-line">
-              <div className="w-8 h-8 rounded-xl bg-ink text-white grid place-items-center font-semibold">N</div>
-              <div><div className="text-[14px] font-semibold leading-tight">Nottingham</div><div className="text-[11px] text-ink-3 leading-tight">Robinhood Chain back office</div></div>
+        <div className="min-h-full flex flex-col">
+          <header className="sticky top-0 z-30 border-b border-line bg-bg/75 backdrop-blur-xl">
+            <div className="mx-auto max-w-[1480px] px-6 h-[64px] flex items-center gap-6">
+              <div className="flex items-center gap-3 shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-accent text-black grid place-items-center font-display font-extrabold text-[17px]">N</div>
+                <div className="leading-tight"><div className="font-display font-bold text-[15px]">Nottingham</div><div className="text-[11px] text-ink-3">Robinhood Chain back office</div></div>
+              </div>
+              <nav className="flex items-center gap-1 ml-2">
+                {nav.map((n) => <NavLink key={n.to} to={n.to} end className={({ isActive }) => `tab ${isActive ? 'tab-active' : ''}`}>{n.label}</NavLink>)}
+              </nav>
+              <div className="ml-auto flex items-center gap-3">
+                <div className="hidden lg:flex items-center gap-4 text-[11px] text-ink-3">
+                  <span className="flex items-center gap-2"><span className={live.connected ? 'live-dot' : 'inline-block w-2 h-2 rounded-full bg-ink-4'} />{live.connected ? 'Live' : 'Reconnecting'}</span>
+                  <span>Head <span className="num text-ink-2">{blockNum(live.head?.number)}</span>{live.head && <span className="text-ink-4"> · {ago(live.now - live.head.timestamp)}</span>}</span>
+                  {lag != null && <span>Finality lag <span className="num text-ink-2">{blockNum(lag)}</span></span>}
+                  <span className={live.stockTokenApi ? 'text-accent' : 'text-warn'}>{live.stockTokenApi ? 'Stock Token API' : 'RPC fallback'}</span>
+                </div>
+                <Scrubber />
+              </div>
             </div>
-            <nav className="p-3 flex flex-col gap-0.5">
-              {nav.map((n) => (
-                <NavLink key={n.to} to={n.to} end className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors ${isActive ? 'bg-ink text-white' : 'text-ink-2 hover:bg-panel-2'}`}>
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={n.icon} /></svg>
-                  {n.label}
-                </NavLink>
-              ))}
-            </nav>
-            <div className="mt-auto p-4 border-t border-line text-[11px] text-ink-3 flex flex-col gap-2">
-              <div className="flex items-center gap-2"><span className={live.connected ? 'live-dot' : 'inline-block w-2 h-2 rounded-full bg-ink-4'} /> {live.connected ? 'Live' : 'Reconnecting'} · chain 4663</div>
-              <div>Head <span className="num text-ink-2">{blockNum(live.head?.number)}</span>{live.head && <span> · {ago(live.now - live.head.timestamp)} ago</span>}</div>
-              <div>Finalized <span className="num text-ink-2">{blockNum(live.finality?.finalized)}</span>{live.finality && live.head && <span> · {blockNum(live.head.number - live.finality.finalized)} behind</span>}</div>
-              <div className={live.stockTokenApi ? 'text-up' : 'text-warn'}>{live.stockTokenApi ? 'Stock Token API on' : 'Stock Token API off · RPC fallback'}</div>
-            </div>
-          </aside>
-          <div className="flex-1 min-w-0 flex flex-col">
-            <header className="h-16 shrink-0 border-b border-line bg-panel/80 backdrop-blur flex items-center gap-4 px-6">
-              <h1 className="text-[16px] font-semibold">{title}</h1>
-              <div className="ml-auto"><Scrubber /></div>
-            </header>
-            <main className="flex-1 overflow-auto p-6">
-              <Routes>
-                <Route path="/" element={<Desk />} />
-                <Route path="/flight" element={<Flight />} />
-                <Route path="/events" element={<Events />} />
-                <Route path="/drill" element={<Drill />} />
-                <Route path="/wallet" element={<Wallet />} />
-              </Routes>
-            </main>
-          </div>
+          </header>
+          <main className="flex-1 mx-auto w-full max-w-[1480px] px-6 py-6" key={loc.pathname}>
+            <Routes>
+              <Route path="/" element={<Desk />} />
+              <Route path="/flight" element={<Flight />} />
+              <Route path="/events" element={<Events />} />
+              <Route path="/drill" element={<Drill />} />
+              <Route path="/wallet" element={<Wallet />} />
+            </Routes>
+          </main>
+          <footer className="mx-auto w-full max-w-[1480px] px-6 py-6 text-[11px] text-ink-4 flex items-center gap-4">
+            <span>Robinhood Chain · chain 4663</span><span>Powered by Quicknode: Stock Token API, Explorer API, core RPC</span><span className="ml-auto">Read only. Nothing here signs or sends.</span>
+          </footer>
         </div>
       </ScrubContext.Provider>
     </LiveContext.Provider>

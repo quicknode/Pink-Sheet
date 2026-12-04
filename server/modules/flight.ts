@@ -158,3 +158,13 @@ export function volume(seconds = 3600): { symbol: string; count: number; shares:
   const since = Math.floor(Date.now() / 1000) - seconds
   return db.prepare('select symbol, count(*) as count, sum(shares) as shares, sum(coalesce(usd,0)) as usd from transfers where ts > ? group by symbol order by usd desc').all(since) as any[]
 }
+
+/** Per-minute transfer count and USD for the last N minutes (for charts). */
+export function series(minutes = 60): { t: number; count: number; usd: number }[] {
+  const now = Math.floor(Date.now() / 1000); const start = now - minutes * 60
+  const rows = db.prepare('select (ts / 60) * 60 as m, count(*) as count, sum(coalesce(usd, 0)) as usd from transfers where ts > ? group by m order by m').all(start) as any[]
+  const by = new Map(rows.map((r) => [r.m, r]))
+  const out: { t: number; count: number; usd: number }[] = []
+  for (let m = Math.floor(start / 60) * 60 + 60; m <= Math.floor(now / 60) * 60; m += 60) { const r = by.get(m); out.push({ t: m, count: r?.count ?? 0, usd: r?.usd ?? 0 }) }
+  return out
+}

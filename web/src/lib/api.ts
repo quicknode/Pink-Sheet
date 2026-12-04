@@ -19,10 +19,10 @@ export type Token = { address: string; symbol: string; name: string; status: str
 export type Holding = { token: string; symbol: string; balanceRaw: string; uiMultiplierDecimal: string; balanceUi: string; balanceUiDecimal: string; priceUsd: number | null; priceUpdatedAt: number | null; valueUsd: number | null }
 export type Balances = { blockNumber: number; blockHash: string | null; holdings: Holding[]; totalValueUsd: number | null; totalValueUsdComplete: boolean; warnings: string[]; source: 'api' | 'rpc' }
 export type WalletEvent = Action & { effectiveBlock: number; sharesBefore: number | null; sharesAfter: number | null; sharesGained: number | null; usdAtBlock: number | null }
-export type Wallet = { balances: Balances; transfers: FlightRow[]; events: WalletEvent[] }
+export type Wallet = { balances: Balances; transfers: FlightRow[]; transfersSource?: string; events: WalletEvent[] }
 export type Scenario = { id: string; name: string; description: string; param?: { name: string; default: number; min: number; max: number; step: number } }
 export type Market = { marketId: string; symbol: string; token: string; loanToken: string; loanSymbol: string; oracle: string; lltv: number; creationBlock: number; borrowUsd?: number; supplyUsd?: number }
-export type Protocols = { markets: Market[]; bySymbol: { symbol: string; markets: number; borrowUsd: number }[]; updatedAt: number }
+export type Protocols = { markets: Market[]; bySymbol: { symbol: string; markets: number; borrowUsd: number }[]; updatedAt: number; index?: { scanned: number; markets: number; borrowers: number; backfilling: boolean } }
 export type Borrower = { user: string; collateralRaw: string; collateralShares: number; borrowAssets: number; ltvBefore: number; ltvAfter: number; liquidatableBefore: boolean; liquidatableAfter: boolean }
 export type DrillResult = {
   id?: number; scenario: string; param: number; symbol: string; block: number; createdAt: number

@@ -8,7 +8,7 @@ import { startHeads, startFinalityTags, onHead, latestHead, finalityTags, blockA
 import { meta } from './store/db.js'
 import { startRegistry, allTokens, tokenBySymbol, tokenByAddress, hasStockTokenApi, registryUpdatedAt } from './stock/registry.js'
 import { getStockTokenBalances, getOracleHealth, getTransactionFinality, getCorporateActions } from './stock/api.js'
-import { startFlight, inFlight, recent, transfersForTx, volume, priceCount } from './modules/flight.js'
+import { startFlight, inFlight, recent, transfersForTx, volume, priceCount, series } from './modules/flight.js'
 import { drill, listProtocols, scenarios, drillHistory } from './modules/drill.js'
 import { walletEvents } from './modules/events.js'
 import { walletTransfers, explorerApiAvailable } from './modules/explorer.js'
@@ -40,6 +40,7 @@ app.get('/api/desk', async (c) => {
 })
 
 app.get('/api/flight', (c) => c.json(inFlight(Number(c.req.query('limit') ?? 200))))
+app.get('/api/series', (c) => c.json(series(Number(c.req.query('minutes') ?? 60))))
 app.get('/api/flight/recent', (c) => c.json(recent(Number(c.req.query('limit') ?? 100))))
 app.get('/api/tx/:hash', async (c) => {
   const h = c.req.param('hash') as Hex
