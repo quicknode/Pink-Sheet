@@ -5,4 +5,5 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: { port: 5190, proxy: { '/api': { target: 'http://localhost:8790', changeOrigin: true } } },
+  preview: { port: 5191, proxy: { '/api': { target: 'http://localhost:8790', changeOrigin: true } } },
 })

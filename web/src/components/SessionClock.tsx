@@ -1,16 +1,8 @@
 import type { Session } from '../lib/api'
-import { useLive } from '../lib/live'
+import { useNow } from '../lib/live'
 import { countdown } from '../lib/format'
 
 const names: Record<Session['name'], string> = { OVERNIGHT: 'Overnight', PRE: 'Pre-market', REGULAR: 'Regular', POST: 'After hours', CLOSED: 'Closed' }
-export default function SessionClock({ session, compact }: { session?: Session; compact?: boolean }) {
-  const live = useLive()
-  if (!session) return <span className="text-pencil">…</span>
-  const open = session.name !== 'CLOSED'
-  return (
-    <span className="inline-flex items-baseline gap-2.5">
-      <span className={compact ? 'fig text-[26px]' : ''}>{names[session.name]}</span>
-      <span className="font-typed text-[11.5px] text-ink-2 font-normal">{open ? '' : 'reopens '}{open ? 'next ' : ''}in {countdown(session.nextChangeAt, live.now)}</span>
-    </span>
-  )
-}
+export const sessionName = (s?: Session) => (s ? names[s.name] : '…')
+/** Countdown on the one-second clock, isolated so only this text re-renders. */
+export function Countdown({ until, prefix = '' }: { until: number; prefix?: string }) { const now = useNow(1000); return <>{prefix}{countdown(until, now)}</> }

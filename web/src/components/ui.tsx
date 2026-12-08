@@ -1,96 +1,91 @@
-import type { CSSProperties, ReactNode } from 'react'
-import { usd, num } from '../lib/format'
+import { memo, type ReactNode } from 'react'
+import { ago, num } from '../lib/format'
+import { useNow } from '../lib/live'
 
-/** Deterministic small rotation so each stamp lands a little differently. */
-export const rot = (s: string, max = 5) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return ((h % 1000) / 1000) * 2 * max - max }
-
-export type Tone = 'red' | 'green' | 'blue' | 'black' | 'pencil'
-export const Stamp = ({ tone = 'red', size = 'md', children, seed, className = '', animate }: { tone?: Tone; size?: 'sm' | 'md' | 'lg' | 'xl'; children: ReactNode; seed?: string; className?: string; animate?: boolean }) => (
-  <span className={`stamp stamp-${tone} ${size !== 'md' ? `stamp-${size}` : ''} ${animate ? 'stamp-in' : ''} ${className}`} style={{ '--rot': `${rot(seed ?? String(children)).toFixed(2)}deg` } as CSSProperties}>{children}</span>
-)
-
-/** Finality stages as the stamps a settlement clerk would hit the ticket with. */
-export const stageWord = (s: string) => ({ SOFT: 'Received', POSTED: 'Posted', SAFE: 'Cleared', FINALIZED: 'Final', REORGED: 'Void' } as Record<string, string>)[s] ?? s
-export const stageTone = (s: string): Tone => s === 'FINALIZED' ? 'red' : s === 'SAFE' ? 'green' : s === 'POSTED' ? 'black' : s === 'REORGED' ? 'red' : 'blue'
-export const StageStamp = ({ stage, size = 'sm', seed, animate }: { stage: string; size?: 'sm' | 'md' | 'lg'; seed?: string; animate?: boolean }) => <Stamp tone={stageTone(stage)} size={size} seed={seed ?? stage} animate={animate}>{stageWord(stage)}</Stamp>
-
-export const feedWord = (s: string) => s === 'OK' ? 'Live' : s === 'MARKET_CLOSED' ? 'Closed' : s === 'NOT_CONFIGURED' ? 'No feed' : s.toLowerCase()
-export const feedTone = (s: string): Tone => s === 'OK' ? 'green' : s === 'MARKET_CLOSED' ? 'pencil' : s === 'NOT_CONFIGURED' ? 'pencil' : 'red'
-
-/** A numbered section on the sheet, ruled like a pre-printed form. */
-export const Section = ({ no, title, right, children, className = '' }: { no?: string; title: ReactNode; right?: ReactNode; children: ReactNode; className?: string }) => (
-  <section className={`flex flex-col min-w-0 ${className}`}>
-    <header className="flex items-end justify-between gap-3 border-b-2 border-ink pb-1.5 mb-3">
-      <h3 className="font-form text-[12px] font-bold uppercase tracking-[.18em] leading-none">{no && <span className="text-form font-semibold mr-2">{no}</span>}{title}</h3>
-      {right && <div className="font-typed text-[11.5px] text-ink-2 leading-none">{right}</div>}
+export const Section = ({ no, title, right, children, className = '' }: { no: string; title: ReactNode; right?: ReactNode; children: ReactNode; className?: string }) => (
+  <section className={`min-w-0 ${className}`}>
+    <header className="flex items-end justify-between gap-4 border-b border-ink pb-2 mb-6">
+      <h2 className="t-label text-ink"><span className="text-ink-2">{no} ·</span> {title}</h2>
+      {right != null && <div className="t-small text-ink-2 flex items-center gap-3 whitespace-nowrap">{right}</div>}
     </header>
     {children}
   </section>
 )
 
-/** Document header: title, form number, and a row of filled-in fields. */
-export const DocHead = ({ title, form, fields, note }: { title: string; form: string; fields: [string, ReactNode][]; note?: ReactNode }) => (
-  <div className="flex flex-col gap-4 pb-4 border-b-2 border-ink">
-    <div className="flex items-start justify-between gap-6">
-      <div><h1 className="doc-title">{title}</h1>{note && <div className="hand mt-2">{note}</div>}</div>
-      <div className="label text-right leading-tight">{form}<br /><span className="font-normal">Nottingham · Robinhood Chain 4663</span></div>
-    </div>
-    <div className="flex flex-wrap gap-x-7 gap-y-2">
-      {fields.map(([k, v]) => <div key={k} className="flex items-baseline gap-2 min-w-0"><span className="label">{k}</span><span className="field text-[12.5px]">{v}</span></div>)}
+/** Document head: title, form name, one row of fields, ink rule. */
+/** `scrub`: 'honoured' adds the red Read-at field when a block is pinned; 'live' adds the plain live-only note. */
+export const DocHead = ({ title, form, fields, scrub }: { title: string; form: string; fields: [string, ReactNode, string?][]; scrub?: { block: number | null; mode: 'honoured' | 'live' } }) => (
+  <div className="border-b border-ink pb-6">
+    <div className="flex items-baseline justify-between gap-6"><h1 className="t-title">{title}</h1><span className="t-label">{form}</span></div>
+    <div className="flex flex-wrap gap-x-8 gap-y-2 mt-4">
+      {fields.map(([k, v, cls]) => <div key={k} className="flex items-baseline gap-2 min-w-0"><span className="t-label">{k}</span><span className={`t-body ${cls ?? ''}`}>{v}</span></div>)}
+      {scrub?.block != null && scrub.mode === 'honoured' && <div className="flex items-baseline gap-2"><span className="t-label">Read at</span><span className="t-body text-red">Block {scrub.block.toLocaleString('en-US')}</span></div>}
+      {scrub?.block != null && scrub.mode === 'live' && <div className="t-body text-ink-2">Live only; the As-of block does not apply here.</div>}
     </div>
   </div>
 )
 
-/** Row of typed figures separated by vertical rules. */
-export const Strip = ({ children, cols }: { children: ReactNode; cols: number }) => (
-  <div className="grid border-b-2 border-ink divide-x divide-rule-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>{children}</div>
-)
-export const Figure = ({ label, value, sub, big, head }: { label: ReactNode; value: ReactNode; sub?: ReactNode; big?: boolean; head?: ReactNode }) => (
-  <div className="px-5 py-3.5 flex flex-col gap-2 min-w-0 first:pl-1 last:pr-1">
-    <div className="flex items-center justify-between gap-2 min-h-[16px]"><span className="label">{label}</span>{head}</div>
-    <div className={`fig ${big ? 'text-[42px]' : 'text-[26px]'} whitespace-nowrap overflow-hidden text-ellipsis`}>{value}</div>
-    {sub != null && <div className="font-typed text-[11.5px] text-ink-2 leading-snug">{sub}</div>}
+export const Strip = ({ children }: { children: ReactNode }) => <div className="grid grid-flow-col auto-cols-fr border-y border-rule">{children}</div>
+export const Figure = ({ label, value, sub, hero }: { label: ReactNode; value: ReactNode; sub?: ReactNode; hero?: boolean }) => (
+  <div className="px-6 py-4 border-l border-rule first:border-l-0 first:pl-0 last:pr-0 min-w-0">
+    <div className="t-label">{label}</div>
+    <div className={`${hero ? 't-display' : 't-figure'} mt-2 whitespace-nowrap overflow-hidden text-ellipsis`}>{value}</div>
+    <div className="t-small text-ink-2 mt-1 min-h-[16px] line-clamp-2">{sub}</div>
   </div>
 )
 
-export const Box = ({ on, children }: { on: boolean; children?: ReactNode }) => <span className="inline-flex items-center gap-1.5 font-typed text-[12px] whitespace-nowrap"><span className="box">{on ? 'X' : ''}</span>{children}</span>
+export const Stamp = ({ tone, verdict, children, animate }: { tone: 'red' | 'green' | 'ink' | 'ink-2'; verdict?: boolean; children: ReactNode; animate?: boolean }) => (
+  <span className={`stamp stamp-${tone} ${verdict ? 'stamp-verdict' : ''} ${animate ? 'stamp-in' : ''}`}>{children}</span>
+)
+
+export const stageWord = (s: string) => ({ SOFT: 'Received', POSTED: 'Posted', SAFE: 'Cleared', FINALIZED: 'Final', REORGED: 'Void' } as Record<string, string>)[s] ?? s
+export const stageClass = (s: string) => s === 'SAFE' || s === 'FINALIZED' ? 'text-green' : s === 'REORGED' ? 'text-red' : 'text-ink-2'
+export const StageText = ({ stage }: { stage: string }) => <span className={`t-label ${stageClass(stage)}`}>{stageWord(stage)}</span>
+export const feedWord = (s: string) => s === 'OK' ? 'Live' : s === 'MARKET_CLOSED' ? 'Closed' : s === 'NOT_CONFIGURED' ? 'No feed' : s.toLowerCase().replace('_', ' ')
+export const feedClass = (s: string) => s === 'OK' || s === 'MARKET_CLOSED' || s === 'NOT_CONFIGURED' ? 'text-ink-2' : 'text-red'
 
 const STAGES = ['SOFT', 'POSTED', 'SAFE', 'FINALIZED']
-/** Four tick boxes: R P C F */
-export const Progress = ({ stage }: { stage: string }) => {
+export const Progress = memo(function Progress({ stage }: { stage: string }) {
   const i = STAGES.indexOf(stage)
-  return <span className="inline-flex items-center gap-2">{STAGES.map((s, k) => <span key={s} className="inline-flex items-center gap-1" title={stageWord(s)}><span className="box">{k <= i ? 'X' : ''}</span><span className="label text-[9.5px]">{stageWord(s)[0]}</span></span>)}</span>
-}
+  return <span className="inline-flex items-center gap-1.5">{STAGES.map((s, k) => <span key={s} className={`tick ${k <= i ? 'tick-on' : ''}`} />)}</span>
+})
 
-export const HatchBar = ({ frac, red }: { frac: number; red?: boolean }) => (
-  <div className="h-[11px] border border-ink/70 bg-paper w-full"><div className={`h-full ${red ? 'hatch-red' : 'hatch'}`} style={{ width: `${Math.max(1.5, Math.min(100, frac * 100))}%` }} /></div>
-)
+/** Age cell on the coarse clock, so the one-second tick never touches a table. */
+export const Age = memo(function Age({ ts }: { ts: number }) { const now = useNow(15000); return <>{ago(Math.max(0, now - ts))}</> })
 
-export const Empty = ({ children }: { children: ReactNode }) => <div className="font-typed text-[12.5px] text-pencil py-8 text-center italic">{children}</div>
-export const Spinner = () => <span className="font-typed text-[12px] text-pencil">working<span className="cursor ml-0.5" /></span>
+export const Bar = ({ frac }: { frac: number }) => <div className="h-2 bg-paper-2 w-full"><div className="h-full bg-ink" style={{ width: `${Math.max(1, Math.min(100, frac * 100))}%` }} /></div>
 
-/** Ink line plotted on graph paper. */
-export const GraphChart = ({ points, h = 170, format = (v: number) => num(v, 0) }: { points: { t: number; v: number }[]; h?: number; format?: (v: number) => string }) => {
+export const Empty = ({ children }: { children: ReactNode }) => <div className="t-body text-ink-2 py-6">{children}</div>
+export const Loading = ({ h = 120 }: { h?: number }) => <div className="border border-rule" style={{ height: h }} />
+
+/** Plain line chart: ink line, three hairline gridlines, peak dot. */
+export const LineChart = ({ points, h = 160, format = (v: number) => num(v, 0) }: { points: { t: number; v: number }[]; h?: number; format?: (v: number) => string }) => {
   const w = 1000
-  if (points.length < 2) return <div className="inset" style={{ height: h }} />
+  if (points.length < 2) return <Loading h={h} />
   const vs = points.map((p) => p.v); const max = Math.max(...vs, 1)
-  const x = (i: number) => (i / (points.length - 1)) * w; const y = (v: number) => h - 4 - (v / max) * (h - 24)
+  const x = (i: number) => (i / (points.length - 1)) * w; const y = (v: number) => h - 2 - (v / max) * (h - 28)
   const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ')
   const peak = vs.indexOf(Math.max(...vs))
   const fmtT = (t: number) => new Date(t * 1000).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', timeZone: 'America/New_York' })
+  const px = (peak / (points.length - 1)) * 100
   return (
-    <div className="relative border border-rule-2" style={{ background: 'linear-gradient(#9fc0e0 1px, transparent 1px) 0 0 / 100% 20px, linear-gradient(90deg, #9fc0e0 1px, transparent 1px) 0 0 / 20px 100%', backgroundColor: '#EEF1F3' }}>
-      <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="w-full block" style={{ height: h }}>
-        <path d={`${d} L${w},${h} L0,${h} Z`} fill="#221F1A" fillOpacity=".06" />
-        <path d={d} fill="none" stroke="#221F1A" strokeWidth="1.9" vectorEffect="non-scaling-stroke" strokeLinejoin="round" style={{ filter: 'url(#pencil)' }} />
-        <line x1={x(peak)} x2={x(peak)} y1={y(vs[peak])} y2={h} stroke="#B3261E" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+    <div className="relative" style={{ height: h }}>
+      <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="w-full block absolute inset-0" style={{ height: h }}>
+        {[0.25, 0.5, 0.75].map((f) => <line key={f} x1="0" x2={w} y1={y(max * f)} y2={y(max * f)} stroke="var(--color-rule)" strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
+        <path d={d} fill="none" stroke="var(--color-ink)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
       </svg>
-      <div className="absolute left-2 top-1 font-typed text-[11px]">{format(max)}</div>
-      <div className="absolute left-2 bottom-1 font-typed text-[10.5px] text-ink-2">{fmtT(points[0].t)} ET</div>
-      <div className="absolute right-2 bottom-1 font-typed text-[10.5px] text-ink-2">now</div>
-      <div className="absolute font-hand text-red text-[17px] leading-none" style={{ left: `calc(${(peak / (points.length - 1)) * 100}% + 6px)`, top: 4 }}>peak {format(vs[peak])}</div>
+      <span className="absolute rounded-full bg-red" style={{ width: 6, height: 6, left: `calc(${px}% - 3px)`, top: y(vs[peak]) - 3 }} />
+      <span className={`absolute t-small text-red whitespace-nowrap ${px > 80 ? '-translate-x-full' : ''}`} style={{ left: `calc(${px}% + ${px > 80 ? -8 : 8}px)`, top: y(vs[peak]) - 8 }}>{format(vs[peak])}</span>
+      <span className="absolute left-0 top-0 t-small text-ink-2">{format(max)}</span>
+      <span className="absolute left-0 bottom-0 t-small text-ink-2">{fmtT(points[0].t)} ET</span>
+      <span className="absolute right-0 bottom-0 t-small text-ink-2">now</span>
     </div>
   )
 }
 
-export const Money = ({ v, compact }: { v: number | null | undefined; compact?: boolean }) => <span className="font-typed">{usd(v, { compact })}</span>
+/** Column widths for a table, so numeric columns never shift between renders. */
+export const Cols = ({ widths }: { widths: (number | undefined)[] }) => <colgroup>{widths.map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}</colgroup>
+export const W = { shares: 120, usd: 120, block: 128, age: 72, mult: 112, pct: 104, addr: 144, stage: 96, ticks: 96, type: 176, when: 192, time: 96, count: 96 }
+
+/** Small figure used under the chart and in the drill finding strip. */
+export const Mini = ({ k, v, red }: { k: string; v: ReactNode; red?: boolean }) => <div className="px-6 py-4 first:pl-0 border-l border-rule first:border-l-0 min-w-0"><div className="t-label whitespace-nowrap">{k}</div><div className={`t-figure mt-2 whitespace-nowrap ${red ? 'text-red' : ''}`}>{v}</div></div>

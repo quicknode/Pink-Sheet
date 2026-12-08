@@ -31,3 +31,5 @@ export type DrillResult = {
   summary: { marketsTested: number; borrowersTested: number; newlyLiquidatable: number; debtAtRiskUsd: number; collateralValueLostUsd: number; worstMarket?: string }
 }
 export type Status = { chainId: number; rpc: string; wss: boolean; stockTokenApi: boolean; head: Head | null; finality: Finality | null; tokens: number }
+export type TxLookup = { error?: string; receipt?: { transactionHash: string; blockNumber: string | number } | null; finality?: { stage?: string; batchNumber?: number | null; l1Confirmations?: number | null; l1BatchTx?: string | null; estimates?: { safeAt?: number | null; finalizedAt?: number | null }; warnings?: string[]; error?: string } | null; transfers?: FlightRow[] }
+export type DrillHistoryRow = { id?: number; createdAt: number; scenario: string; target: string; block: number; summary: DrillResult['summary'] }
