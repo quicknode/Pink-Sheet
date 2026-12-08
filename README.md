@@ -1,60 +1,178 @@
 # Pink Sheet
 
-A back office for self-custody stock tokens on Robinhood Chain Mainnet, laid out as the markets pages of a salmon financial daily. Every page is a serif headline written from live chain state, with the tables under it. It does the four things a brokerage's back office does, for wallets instead of accounts: settlement monitoring, corporate action processing, risk stress tests, and statements. Every screen is the chain's state at a chosen block.
+A back office for stock tokens on Robinhood Chain Mainnet, laid out as the markets pages of a salmon financial daily. Every headline is written from live chain state, every table under it is chain state at a named block, and the dateline is a control: open any past block and the whole paper re-reads at it. The data arrives over a [Quicknode](https://www.quicknode.com/chains/robinhood) endpoint with the Stock Token API and Explorer API add-ons. There is no seeded data and no indexer in the path. When the chain has not told us something, the page says so.
 
-Built on a Quicknode Robinhood Chain Mainnet endpoint with the Stock Token API add-on. Falls back to raw RPC reads when the add-on is off, with reduced coverage.
+Pink sheets were the paper that over-the-counter stock quotes used to be printed on. This one is printed from the chain.
 
-## Modules
+![Desk](docs/screenshots/desk.png)
 
-- **Desk** (the front page): value in flight (stock token USD past the sequencer but not Ethereum-final), the finality lag, the US market session and Robinhood's mint window, every token's Chainlink feed status, the next scheduled corporate action, and last-hour volume by token.
-- **Flight** (Settlement): every stock token transfer, in shares and dollars, rolling Received, Posted, Cleared, Final against the chain's safe and finalized tags. Click a line to open its ticket, or paste a hash.
-- **Events** (Corporate actions): corporate actions, scheduled and past. Robinhood schedules the multiplier change onchain ahead of time (`_newMultiplier`, `_effectiveAt`), so the countdown comes from the contract itself.
-- **Drill** (Stress test): stress-tests every Morpho Blue market that uses a stock token as collateral against a split, a reverse split, a reinvested dividend, a price shock, or a stale feed, on live mainnet state, through `eth_simulateV1` state overrides. It re-runs each market's own oracle inside the simulated block and recomputes every borrower's LTV against the market's LLTV. Oracles are classified as *adjusts* (multiplier-aware), *halts* (reverts, which freezes the market), or *misprices* (moves by the full ratio). Nothing is signed or sent.
-- **Wallet** (Statement of account): positions in shares and USD at any block, every dividend and split the wallet received with the shares it gained, and a printable statement where every number carries the block it was read at.
+## What it answers
 
-The dateline at the top is the edition control: click the block or the date to open a past edition by block number or by date and time. Desk and Wallet re-read at that block; Flight, Events and Drill are live only and say so.
+- How much stock token value is past the sequencer but not yet final on Ethereum, and how far behind is finality?
+- Where is my transfer on its way to finality, and when does it clear?
+- Which corporate actions have landed, which are scheduled, and what did each one do to the multiplier?
+- If a split, a dividend, a price shock or a stale feed hit a token right now, which Morpho Blue borrowers would be liquidated, and which oracles would get it wrong?
+- What does a wallet hold at a block, what did it earn from dividends, and can someone else recompute the statement?
+- Is each token's Chainlink feed live, closed for the session, or stale?
 
-## How the Drill works
+## Running it
 
-Stock tokens implement ERC-8056. Shares = raw balance × `uiMultiplier()`. The multiplier lives in ERC-7201 namespaced storage (`robinhood.storage.ERC20Rebase`, base slot `0x3955…9d00`): `_multiplier`, `_newMultiplier`, `_effectiveAt`. Chainlink quotes one share. A split multiplies the multiplier and divides the price, so any valuation of *raw balance × per-share price* moves by the ratio while real exposure does not.
+You need Node 22 and a [Quicknode Robinhood Chain Mainnet](https://www.quicknode.com/chains/robinhood) endpoint, HTTP and WebSocket, with two add-ons enabled: **Stock Token API** (token registry, balances, oracle health, corporate actions, finality) and **Explorer API** (wallet transfer history). The app runs without them on plain RPC with reduced coverage.
 
-The drill overrides those slots and the Chainlink aggregator's latest transmission word (answer in the low 192 bits, timestamps above) in one `eth_simulateV1` block, then calls `oracle.price()`, `market()` and `position()` on Morpho Blue for each borrower. A `debug_traceCall` with the same overrides shows which contracts the oracle read.
-
-## Run it
-
-```
-cp .env.example .env     # add your Quicknode Robinhood Chain Mainnet endpoint (HTTP and WSS)
+```sh
+cp .env.example .env     # paste your Quicknode endpoint URLs
 npm install && npm --prefix web install
-npm run dev              # server on :8790, web on :5190
+npm run dev              # API on :8790, UI on :5190
 ```
 
-With the Quicknode CLI installed (`qn`), fill `.env` from an existing endpoint without copying tokens by hand:
+With the [Quicknode CLI](https://www.quicknode.com/docs/cli) installed, fill `.env` from an existing endpoint without copying tokens by hand:
 
-```
+```sh
 qn endpoint list -o json                 # find a robinhood-mainnet endpoint id
 qn endpoint urls <id> -o json            # http_url and wss_url go into .env
 ```
 
-Without `ROBINHOOD_RPC` the server uses Quicknode's docs demo endpoint, which has no add-ons and is rate limited. Enable the **Stock Token API** add-on on your endpoint for full corporate action history, Robinhood-matched action types, finality estimates, and USD valuations for every token. Enable the **Explorer API** add-on for full transfer history in Wallet.
+The first start builds an index of Morpho Blue markets and borrowers from the chain, which takes about ten minutes on a paid endpoint. The Drill page says "index still backfilling" until it is done. Everything else is live from the first head.
 
-## Data sources (Quicknode first)
+## Deploying
 
-| Need | Source |
-|---|---|
-| Token list, names, multipliers, trading capabilities, feed addresses | Stock Token API `qn_getStockTokens` (fallback: Robinhood asset list plus contract reads; Chainlink's directory adds the 24/7 feeds) |
-| Balances, oracle health, corporate actions, finality | Stock Token API `qn_getStockTokenBalances`, `qn_getOracleHealth`, `qn_getCorporateActions`, `qn_getTransactionFinality` (fallbacks: multicall, feed reads, ERC-7201 storage, safe and finalized tags) |
-| Wallet transfer history | Explorer API `qn_getAssetTransfers` (fallback: the local collector) |
-| Live transfers and Morpho events | Quicknode Streams (logs dataset, `scripts/streams-filter.js`, delivered to `/webhooks/streams`) or `eth_getLogs` polling on every head |
-| Morpho markets and borrowers | A log index of Morpho Blue `CreateMarket` and `Borrow` events built over the endpoint, positions read live with `position()` |
-| Simulation and tracing | `eth_simulateV1` with state overrides, `debug_traceCall` (prestateTracer, callTracer) |
-| Heads | `eth_subscribe` newHeads over WSS |
+The server keeps a SQLite file and a stream of heads open, so it needs a host that stays on. `npm run start` runs it; put any reverse proxy that compresses responses in front of `/api/*`. The UI is a static Vite build (`npm run build`, output in `web/dist`) that expects `/api` on the same origin, so serve it from the same proxy or rewrite `/api` to the server.
 
-No third-party indexer is in the path. Morpho Blue `0x9D53d5E3bd5E8d4Cbfa6DB1ca238AEA02E651010`. USDG `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`.
+Transfers and Morpho events can arrive through a [Quicknode Stream](https://www.quicknode.com/streams) instead of `eth_getLogs` polling once the server has a public URL:
 
-### Streams
-
-```
+```sh
 QN_API_KEY=... STREAMS_WEBHOOK_URL=https://your-host/webhooks/streams STREAMS_SECRET=... node scripts/create-stream.mjs
 ```
 
-creates a Stream on `robinhood-mainnet` (dataset `logs`) with the bundled filter; `qn stream create --network robinhood-mainnet --dataset logs --filter-file scripts/streams-filter.js --filter-language javascript --webhook <url> --end -1` does the same from the CLI, and `qn stream test-filter` checks the filter against any block first. The server needs a public URL for the webhook, so this is for a hosted deploy, delivering stock token transfers and Morpho Blue events to the server. Set `STREAMS_ONLY=1` to stop the `eth_getLogs` collector once the Stream is live. The Morpho index backfills from block 286 on first start (about 13k ranges of 10k blocks, batched), then follows the head.
+or from the CLI, `qn stream create --network robinhood-mainnet --dataset logs --filter-file scripts/streams-filter.js --filter-language javascript --webhook <url> --end -1`. `qn stream test-filter` checks the filter against any block first. Set `STREAMS_ONLY=1` to stop the polling collector once the Stream is delivering.
+
+## How it is built
+
+Two processes and one SQLite file.
+
+The server (`server/`) is Hono on Node with viem. It subscribes to new heads over WebSocket, scans stock token `Transfer` logs and Morpho Blue `CreateMarket` and `Borrow` logs as blocks arrive, tracks the `safe` and `finalized` tags, and keeps transfers, corporate actions, the Morpho index and drill results in `node:sqlite`. Live updates go out over Server Sent Events at `/api/stream`.
+
+The UI (`web/`) is Vite, React and Tailwind. It is set like a newspaper: Newsreader for the masthead, headlines, decks and figures, Source Sans 3 for tables and labels, both self-hosted, one paper tone, one ink, one teal, one red, no texture, no shadows, no filters on anything but the company marks. Tables use fixed column widths and tabular numerals so figures line up down the page. The one-second clock reaches only the dateline and the countdowns; tables tick every fifteen seconds with memoized rows, the departures board is capped at sixty lines with a "show more", and the production build idles at well under a quarter second of CPU per ten seconds with no long tasks.
+
+### API
+
+| Route | What it returns |
+|---|---|
+| `GET /api/status` | Chain, endpoint capabilities, head, finality tags, token count |
+| `GET /api/tokens` | The stock token registry: addresses, names, multipliers, feeds, trading capabilities |
+| `GET /api/desk?block=` | The front page: head, tags, oracle health, value in flight, last-hour volume, corporate actions. With `block`, the same read at that block where the data allows it |
+| `GET /api/series?minutes=&block=` | Per-minute transfer flow for the chart |
+| `GET /api/flight?limit=` | Every transfer in flight with its stage, plus counts and USD by stage |
+| `GET /api/tx/:hash` | The settlement ticket for one transaction: receipt, finality stage, batch, L1 confirmations, estimates, transfers |
+| `GET /api/oracle?block=` | Chainlink feed status per token, session, mint window, sequencer |
+| `GET /api/actions?limit=` | Corporate actions, past and scheduled |
+| `GET /api/wallet/:addr?block=` | Positions, dividends and splits received, transfer history |
+| `GET /api/drill/protocols`, `/scenarios`, `/history` | Morpho markets by token, the five scenarios, past findings |
+| `POST /api/drill` | Run a scenario against live mainnet state through `eth_simulateV1` |
+| `GET /api/block/:number`, `/api/block-at?t=` | Block timestamps and the first block at a time, for editions |
+| `GET /api/logo/:symbol` | The company mark, resolved once and cached |
+| `GET /api/stream` | SSE: `hello`, `head`, `flight` |
+| `POST /webhooks/streams` | Quicknode Streams delivery |
+
+## Where the data comes from
+
+All of it arrives through Quicknode. The add-on methods come first; raw reads are the fallback, and the page notes when it is on a fallback.
+
+| Need | Source |
+|---|---|
+| Token list, names, multipliers, trading capabilities, feed addresses | Stock Token API `qn_getStockTokens` (fallback: Robinhood's asset list plus contract reads; Chainlink's directory adds the 24/7 feeds) |
+| Balances, oracle health, corporate actions, finality | Stock Token API `qn_getStockTokenBalances`, `qn_getOracleHealth`, `qn_getCorporateActions`, `qn_getTransactionFinality` (fallbacks: multicall, feed reads, ERC-7201 storage, the safe and finalized tags) |
+| Wallet transfer history | Explorer API `qn_getAssetTransfers` (fallback: the local collector's window) |
+| Live transfers and Morpho events | Quicknode Streams, or `eth_getLogs` on every head |
+| Morpho markets and borrowers | A log index of Morpho Blue `CreateMarket` and `Borrow`, positions read live with `position()` |
+| Simulation and tracing | `eth_simulateV1` with state overrides, `debug_traceCall` with the prestate and call tracers |
+| Heads and tags | `eth_subscribe` newHeads over WebSocket, `eth_getBlockByNumber` for `safe` and `finalized` |
+
+Morpho Blue is `0x9D53d5E3bd5E8d4Cbfa6DB1ca238AEA02E651010` and USDG is `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`, both in `server/config.ts`.
+
+Company marks are resolved on the server (`server/modules/logos.ts`): a curated override list, then a ticker logo service, then the company's own site icon, each keyed to ink on a transparent background and cached on disk. Robinhood's token metadata serves its own feather for every token, so none of the marks come from there.
+
+## Methodology
+
+A few derivations are worth spelling out.
+
+The four stages. A transfer is **Received** once it is in a sequenced block, **Posted** once that block's batch is on Ethereum (the Stock Token API's finality call tells us the batch and its L1 confirmations), **Cleared** once the block is at or below the chain's `safe` tag, and **Final** at or below `finalized`. Value in flight is the USD value of every transfer past the sequencer but not yet final, priced from each token's Chainlink answer. Robinhood Chain produces about ten blocks a second, so the finalized tag usually trails the head by ten to twenty minutes of chain.
+
+Shares and multipliers. Stock tokens implement ERC-8056: shares = raw balance × `uiMultiplier()`. The multiplier lives in ERC-7201 namespaced storage (`robinhood.storage.ERC20Rebase`, base slot `0x3955…9d00`) as `_multiplier`, `_newMultiplier` and `_effectiveAt`, and `uiMultiplier()` returns the new value once `block.timestamp` reaches `_effectiveAt`. Robinhood schedules the change ahead of time, so the countdown on the Events page comes from the contract, not a calendar.
+
+Dividends a wallet received. Several blocks share one timestamp, so the gain is computed at the first block whose timestamp is at or past `_effectiveAt`: raw balance at that block × (new multiplier − old multiplier). A transfer in the same block cannot shift it.
+
+The drill. Morpho values a position as collateral × `oracle.price()`. Collateral is stored in raw units and Chainlink quotes one share, so a split multiplies the multiplier and divides the price while the real exposure stays put. The drill overrides the three multiplier slots and the aggregator's latest transmission word (the answer in the low 192 bits, the two timestamps above it, found with `debug_traceCall`) inside one `eth_simulateV1` block, then re-runs each market's own oracle and recomputes every borrower's LTV against the market's LLTV. Oracles come out three ways and the finding names each: they **adjust** (they read `uiMultiplier()`), they **halt** (they revert with `ImplausibleUiMultiplier`, which freezes the market and its borrowers), or they **misprice** (they move by the full ratio). A `debug_traceCall` with the same overrides lists the contracts the oracle actually read, so the finding can be checked.
+
+Editions. The dateline carries the block and time the page was read at. Choosing a past block or an Eastern time re-reads the Desk and the Wallet at that block: balances and prices come from the chain at that height, the in-flight window is rebuilt from the collector's record, and the headline switches to the past tense. The finality lag at a past block is not recorded anywhere, so the paper says "not recorded for past editions" rather than inventing one. Settlement, corporate actions and the drill have no block parameter in the API, so those pages stay live and say so.
+
+## The pages
+
+### Desk
+
+![Desk](docs/screenshots/desk.png)
+
+The front page. A headline with the value in flight and the finality lag, a deck with the numbers behind it, the ninety-minute transfer flow with a crosshair, key figures (value in flight, finality lag, the US session and Robinhood's mint window, the next corporate action), last hour by token, the newest transfers in flight, corporate action briefs, and the price feed board for every token with a feed.
+
+### Flight
+
+![Flight](docs/screenshots/flight.png)
+
+The settlement log. A ledger of every transfer past the sequencer with shares, USD, counterparties, block, age and stage, sortable by column. Click a line to open its ticket inline: the four stages with the ones reached filled in, the batch and L1 confirmations, estimates for the rest, and the stock token transfers in that transaction. Paste any hash into the lookup box. The hash goes into the URL.
+
+### Events
+
+![Events](docs/screenshots/events.png)
+
+Corporate action notices. The next scheduled action with a countdown from the contract, then every action on record with its block, old and new multiplier, ratio and share impact, filterable by token. Actions carry their source: matched to Robinhood's record, or inferred from the multiplier change.
+
+### Drill
+
+![Drill](docs/screenshots/drill.png)
+
+The stress test. Pick a token from the ones used as Morpho collateral, pick a scenario (forward split, reverse split, reinvested dividend, price shock, stale feed), set the ratio, and run it against live mainnet state. The finding is a headline, Holds or At risk, with a deck that says how many borrowers go under and how much debt is newly liquidatable, then every market with what its oracle did and every borrower with LTV before and after. Nothing is signed or sent.
+
+### Wallet
+
+![Wallet](docs/screenshots/wallet.png)
+
+A statement of account for any address. Positions in shares, raw units, multiplier, price and value at the block, every dividend and split received with the shares it added, the transfer history with each transfer's stage, and a printable statement where every number carries the block it was read at, so anyone with an archive node can recompute it.
+
+### Past editions
+
+![Edition](docs/screenshots/edition.png)
+
+"Read a past edition" in the dateline opens the paper at a block number or an Eastern date and time. The dateline turns red, the headlines go past tense, and "Back to live" returns to the head.
+
+## What we refused to do
+
+No invented history. The finality lag at a past block is not on chain, so a past edition does not show one. No guessed logos: a mark the resolver cannot verify becomes a lettered box rather than someone else's company. No third-party indexer: the Morpho index is built from the endpoint, so the drill answers from the same chain state the rest of the page reads. And no decoration doing the work of hierarchy: when a number matters it is set larger, not coloured.
+
+## Layout of the repo
+
+```
+server/
+  index.ts          HTTP + SSE server, every route
+  config.ts         endpoint, contracts, storage slots
+  rpc/client.ts     JSON-RPC with retries, heads, tags, block-at-time
+  stock/            token registry, Stock Token API calls, logo overrides
+  modules/
+    flight.ts       transfer collector, stages, series, in-flight window
+    morpho.ts       Morpho Blue market and borrower index
+    drill.ts        eth_simulateV1 scenarios and oracle classification
+    events.ts       dividends and splits received by a wallet
+    explorer.ts     Explorer API transfer history
+    logos.ts        company mark resolver
+  store/db.ts       SQLite tables
+web/src/
+  App.tsx           masthead, dateline, section nav
+  pages/            Desk, Flight, Events, Drill, Wallet
+  components/       Edition control, token marks, shared figures and tables
+  lib/              API types, formatting, live contexts
+scripts/            Streams filter and stream creation
+docs/screenshots/
+```
+
+## Credits
+
+Built by [Quicknode](https://www.quicknode.com) on Robinhood Chain. Not affiliated with or endorsed by Robinhood, Morpho or Chainlink. Contract addresses from the Robinhood Chain and Morpho documentation. Company marks belong to their owners.
