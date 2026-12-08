@@ -39,12 +39,12 @@ export default function Edition() {
   }
   return (
     <span ref={root} className="relative">
-      <span role="button" tabIndex={0} title="Choose an edition" className="cursor-pointer hover:underline decoration-dotted underline-offset-2" onClick={() => setOpen(!open)} onKeyDown={(e) => e.key === 'Enter' && setOpen(!open)}>
-        {block == null
-          ? <>Block <LiveValue className="text-ink font-semibold">{blockNum(head?.number)}</LiveValue> · {head ? dateline(head.timestamp) : 'Loading…'}</>
-          : <span className="text-red">Edition: <span className="font-semibold">block {blockNum(block)}</span> · {ts != null ? dateline(ts) : 'Loading…'}</span>}
-      </span>
-      {block != null && <> · <a href="#" onClick={(e) => { e.preventDefault(); set(null) }}>Back to live</a></>}
+      {block == null
+        ? <>Block <LiveValue className="text-ink font-semibold">{blockNum(head?.number)}</LiveValue> · {head ? dateline(head.timestamp) : 'Loading…'}</>
+        : <span className="text-red">Edition: <span className="font-semibold">block {blockNum(block)}</span> · {ts != null ? dateline(ts) : 'Loading…'}</span>}
+      {' · '}
+      <button type="button" className="link underline decoration-dotted underline-offset-[3px] hover:decoration-solid" onClick={() => setOpen(!open)} aria-expanded={open}>{block == null ? 'Read a past edition' : 'Change edition'}</button>
+      {block != null && <> · <button type="button" className="link underline decoration-dotted underline-offset-[3px] hover:decoration-solid" onClick={() => set(null)}>Back to live</button></>}
       {open && (
         <div className="absolute left-0 top-full mt-2 w-[280px] bg-paper border border-rule p-6 z-40 text-left" style={{ boxShadow: '0 8px 24px rgba(31,26,23,.14)' }}>
           <div className="t-label text-ink mb-2">Choose an edition</div>

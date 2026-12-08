@@ -78,6 +78,7 @@
   .row-open { background: var(--color-paper-2); }
 
   /* controls */
+  .link { @apply text-accent bg-transparent border-0 p-0 cursor-pointer font-[inherit] text-[inherit] leading-[inherit] hover:text-ink; }
   .btn { @apply inline-flex items-center justify-center h-8 px-4 t-label text-ink border border-ink bg-paper whitespace-nowrap hover:bg-paper-2 disabled:opacity-40 disabled:pointer-events-none; transition: background-color 80ms; }
   .btn.btn-primary { background: var(--color-ink); color: var(--color-paper); border-color: var(--color-ink); }
   .btn.btn-primary:hover { background: var(--color-ink-hover); }

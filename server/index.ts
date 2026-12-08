@@ -13,6 +13,7 @@ import { drill, listProtocols, scenarios, drillHistory } from './modules/drill.j
 import { walletEvents } from './modules/events.js'
 import { walletTransfers, explorerApiAvailable } from './modules/explorer.js'
 import { startMorphoIndex, indexProgress, ingestFromStream as morphoIngest } from './modules/morpho.js'
+import { logoFor, logoSources, forgetLogo } from './modules/logos.js'
 import { ingestFromStream as flightIngest } from './modules/flight.js'
 
 const app = new Hono()
@@ -74,6 +75,15 @@ app.get('/api/wallet/:addr', async (c) => {
   const [bal, ev, tr] = await Promise.all([getStockTokenBalances(a, tag, { includeZero: false }), walletEvents(a).catch((e) => { console.error('wallet events', a, e.stack ?? e.message); return [] }), walletTransfers(a)])
   return c.json({ balances: bal, transfers: tr.rows, transfersSource: tr.source, events: ev })
 })
+
+app.get('/api/logo/:symbol', async (c) => {
+  const sym = c.req.param('symbol'); if (!/^[A-Za-z0-9.]{1,12}$/.test(sym)) return bad(c, 'bad symbol')
+  if (c.req.query('refresh') != null) forgetLogo(sym)
+  const png = await logoFor(sym)
+  if (!png) return c.body(null, 404, { 'cache-control': 'public, max-age=3600' })
+  return c.body(new Uint8Array(png), 200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=604800, immutable' })
+})
+app.get('/api/logos', (c) => c.json(logoSources()))
 
 app.get('/api/block-at', async (c) => {
   const t = Number(c.req.query('t')); if (!t) return bad(c, 't (unix seconds) required')
