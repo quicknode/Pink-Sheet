@@ -1,6 +1,6 @@
 import { memo, useEffect, useState } from 'react'
 
-/** Company mark in a 16px box, full colour. Robinhood's CDN and Trust Wallet serve the Robinhood feather for every token,
+/** Company mark in a 16px box, printed in ink: one warm monotone so marks sit in the page like a newspaper's. Robinhood's CDN and Trust Wallet serve the Robinhood feather for every token,
  *  so marks come from a ticker-keyed logo service that sends CORS headers (the ink-coverage check needs a clean canvas),
  *  then a bordered box with the first two letters. Each symbol resolves once, module-wide, so every mark for it agrees. */
 const sources = (symbol: string) => [`https://financialmodelingprep.com/image-stock/${encodeURIComponent(symbol)}.png`]
@@ -36,7 +36,7 @@ const TokenMark = memo(function TokenMark({ symbol, size = 16, className = '', e
     <img key={i} src={srcs[i]} alt="" width={size} height={size} loading={eager ? 'eager' : 'lazy'} decoding="async" crossOrigin="anonymous"
       onError={next}
       onLoad={(e) => { if (resolved.has(symbol)) return; const cov = coverage(e.currentTarget); if (cov == null || cov < THRESHOLD) next(); else settle(symbol, i) }}
-      className={`shrink-0 object-contain ${className}`} style={{ width: size, height: size }} />
+      className={`shrink-0 object-contain mark ${className}`} style={{ width: size, height: size }} />
   )
 })
 export default TokenMark

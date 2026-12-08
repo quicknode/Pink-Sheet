@@ -43,8 +43,14 @@
 
 @layer components {
   /* nav */
-  .tab { @apply t-label text-ink-2 hover:text-ink pt-[14px] pb-[11px] border-b-2 border-transparent whitespace-nowrap; }
-  .tab-active { @apply text-ink border-ink; }
+  .tab { @apply t-label text-ink-2 hover:text-ink pt-[14px] pb-[11px] whitespace-nowrap relative; }
+  .tab::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: transparent; }
+  .tab:hover::after { background: var(--color-rule); }
+  .tab-active { @apply text-ink; }
+  .tab-active::after { background: var(--color-ink); }
+  .tab-active::before { content: ""; position: absolute; left: -12px; top: 18px; width: 5px; height: 5px; background: var(--color-ink); }
+  /* company marks print in one warm ink tone */
+  .mark { filter: grayscale(1) sepia(0.3) brightness(0.72) contrast(1.3); }
 
   /* grid column rules */
   .col { position: relative; min-width: 0; }
