@@ -3,7 +3,7 @@ import { useLive, useScrub } from '../lib/live'
 import { api } from '../lib/api'
 import { blockNum, dtFull } from '../lib/format'
 
-/** Global block scrubber: every module reads chain state at this block. Empty = live head. */
+/** Global block scrubber, drawn as the "as of" date stamp a clerk hits every page with. Empty = live head. */
 export default function Scrubber() {
   const { block, set } = useScrub()
   const live = useLive()
@@ -15,23 +15,24 @@ export default function Scrubber() {
     else if (when) { const t = Math.floor(new Date(when).getTime() / 1000); const r = await api<{ block: number }>(`/block-at?t=${t}`); set(r.block) }
     setOpen(false)
   }
+  const pinned = block != null
   return (
     <div className="relative">
-      <button onClick={() => setOpen(!open)} className={`btn py-2 ${block != null ? 'border-accent/60 text-accent bg-accent/10' : ''}`}>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
-        {block == null ? <span>Live</span> : <span>Block <span className="num">{blockNum(block)}</span></span>}
+      <button onClick={() => setOpen(!open)} className={`stamp ${pinned ? 'stamp-red' : 'stamp-blue'} !transform-none !text-left !px-3 !py-1.5 !leading-tight cursor-pointer hover:opacity-100`} title="Read every page at a chosen block">
+        <span className="block text-[9px] tracking-[.2em] opacity-80">As of</span>
+        <span className="block text-[13px] font-typed normal-case tracking-normal">{pinned ? `block ${blockNum(block)}` : `live · ${blockNum(live.head?.number)}`}</span>
       </button>
       {open && (
-        <div className="absolute right-0 mt-2 w-[380px] card p-4 z-40 shadow-2xl shadow-black/50">
-          <div className="label mb-2">Read the chain at</div>
-          <input className="input mb-2" placeholder="block number" value={text} onChange={(e) => setText(e.target.value)} />
-          <div className="text-[11px] text-ink-3 mb-1">or a moment (your local time)</div>
-          <input className="input mb-3" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+        <div className="absolute right-0 mt-2 w-[360px] slip p-4 z-40 rotate-[-0.6deg]">
+          <div className="label mb-3">Read the chain at</div>
+          <input className="input mb-3" placeholder="block number" value={text} onChange={(e) => setText(e.target.value)} />
+          <div className="label mb-1 !normal-case !tracking-normal text-[11px]">or a moment, your local time</div>
+          <input className="input mb-4" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
           <div className="flex gap-2">
             <button className="btn btn-primary" onClick={apply}>Apply</button>
             <button className="btn" onClick={() => { set(null); setText(''); setWhen(''); setOpen(false) }}>Back to live</button>
           </div>
-          {live.head && <div className="text-[11px] text-ink-3 mt-3">Head {blockNum(live.head.number)} · {dtFull(live.head.timestamp)}</div>}
+          {live.head && <div className="font-typed text-[11px] text-ink-2 mt-3">Head {blockNum(live.head.number)} · {dtFull(live.head.timestamp)}</div>}
         </div>
       )}
     </div>

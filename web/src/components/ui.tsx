@@ -1,78 +1,96 @@
-import type { ReactNode } from 'react'
-import { usd, num, pct } from '../lib/format'
+import type { CSSProperties, ReactNode } from 'react'
+import { usd, num } from '../lib/format'
 
-export const Card = ({ children, className = '', title, right, pad = true, glow = false }: { children: ReactNode; className?: string; title?: ReactNode; right?: ReactNode; pad?: boolean; glow?: boolean }) => (
-  <section className={`card ${glow ? 'card-glow' : ''} ${pad ? 'p-5' : ''} ${className}`}>
-    {(title || right) && (
-      <header className={`flex items-center justify-between gap-3 ${pad ? 'mb-4' : 'px-5 pt-4 pb-3'}`}>
-        <h3 className="text-[13px] font-semibold text-ink">{title}</h3>
-        <div className="flex items-center gap-2">{right}</div>
-      </header>
-    )}
+/** Deterministic small rotation so each stamp lands a little differently. */
+export const rot = (s: string, max = 5) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return ((h % 1000) / 1000) * 2 * max - max }
+
+export type Tone = 'red' | 'green' | 'blue' | 'black' | 'pencil'
+export const Stamp = ({ tone = 'red', size = 'md', children, seed, className = '', animate }: { tone?: Tone; size?: 'sm' | 'md' | 'lg' | 'xl'; children: ReactNode; seed?: string; className?: string; animate?: boolean }) => (
+  <span className={`stamp stamp-${tone} ${size !== 'md' ? `stamp-${size}` : ''} ${animate ? 'stamp-in' : ''} ${className}`} style={{ '--rot': `${rot(seed ?? String(children)).toFixed(2)}deg` } as CSSProperties}>{children}</span>
+)
+
+/** Finality stages as the stamps a settlement clerk would hit the ticket with. */
+export const stageWord = (s: string) => ({ SOFT: 'Received', POSTED: 'Posted', SAFE: 'Cleared', FINALIZED: 'Final', REORGED: 'Void' } as Record<string, string>)[s] ?? s
+export const stageTone = (s: string): Tone => s === 'FINALIZED' ? 'red' : s === 'SAFE' ? 'green' : s === 'POSTED' ? 'black' : s === 'REORGED' ? 'red' : 'blue'
+export const StageStamp = ({ stage, size = 'sm', seed, animate }: { stage: string; size?: 'sm' | 'md' | 'lg'; seed?: string; animate?: boolean }) => <Stamp tone={stageTone(stage)} size={size} seed={seed ?? stage} animate={animate}>{stageWord(stage)}</Stamp>
+
+export const feedWord = (s: string) => s === 'OK' ? 'Live' : s === 'MARKET_CLOSED' ? 'Closed' : s === 'NOT_CONFIGURED' ? 'No feed' : s.toLowerCase()
+export const feedTone = (s: string): Tone => s === 'OK' ? 'green' : s === 'MARKET_CLOSED' ? 'pencil' : s === 'NOT_CONFIGURED' ? 'pencil' : 'red'
+
+/** A numbered section on the sheet, ruled like a pre-printed form. */
+export const Section = ({ no, title, right, children, className = '' }: { no?: string; title: ReactNode; right?: ReactNode; children: ReactNode; className?: string }) => (
+  <section className={`flex flex-col min-w-0 ${className}`}>
+    <header className="flex items-end justify-between gap-3 border-b-2 border-ink pb-1.5 mb-3">
+      <h3 className="font-form text-[12px] font-bold uppercase tracking-[.18em] leading-none">{no && <span className="text-form font-semibold mr-2">{no}</span>}{title}</h3>
+      {right && <div className="font-typed text-[11.5px] text-ink-2 leading-none">{right}</div>}
+    </header>
     {children}
   </section>
 )
 
-export const Stat = ({ label, value, sub, delta, glow, mono = true, big, icon }: { label: string; value: ReactNode; sub?: ReactNode; delta?: number | null; glow?: boolean; mono?: boolean; big?: boolean; icon?: ReactNode }) => (
-  <div className={`card ${glow ? 'card-glow' : ''} p-5 flex flex-col gap-2.5 min-h-[128px]`}>
-    <div className="flex items-center justify-between"><div className="label">{label}</div>{icon}</div>
-    <div className={`display ${big ? 'text-[38px]' : 'text-[30px]'} leading-none font-bold ${mono ? 'num' : ''}`}>{value}</div>
-    <div className="flex items-center gap-2 mt-auto">
-      {delta != null && Number.isFinite(delta) && <span className={`pill ${delta >= 0 ? 'pill-up' : 'pill-down'}`}>{pct(delta)}</span>}
-      {sub && <span className="text-[12px] text-ink-3 leading-snug">{sub}</span>}
+/** Document header: title, form number, and a row of filled-in fields. */
+export const DocHead = ({ title, form, fields, note }: { title: string; form: string; fields: [string, ReactNode][]; note?: ReactNode }) => (
+  <div className="flex flex-col gap-4 pb-4 border-b-2 border-ink">
+    <div className="flex items-start justify-between gap-6">
+      <div><h1 className="doc-title">{title}</h1>{note && <div className="hand mt-2">{note}</div>}</div>
+      <div className="label text-right leading-tight">{form}<br /><span className="font-normal">Nottingham · Robinhood Chain 4663</span></div>
+    </div>
+    <div className="flex flex-wrap gap-x-7 gap-y-2">
+      {fields.map(([k, v]) => <div key={k} className="flex items-baseline gap-2 min-w-0"><span className="label">{k}</span><span className="field text-[12.5px]">{v}</span></div>)}
     </div>
   </div>
 )
 
-export const Pill = ({ tone = 'neutral', children }: { tone?: 'up' | 'down' | 'warn' | 'neutral' | 'accent'; children: ReactNode }) => <span className={`pill pill-${tone}`}>{children}</span>
+/** Row of typed figures separated by vertical rules. */
+export const Strip = ({ children, cols }: { children: ReactNode; cols: number }) => (
+  <div className="grid border-b-2 border-ink divide-x divide-rule-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>{children}</div>
+)
+export const Figure = ({ label, value, sub, big, head }: { label: ReactNode; value: ReactNode; sub?: ReactNode; big?: boolean; head?: ReactNode }) => (
+  <div className="px-5 py-3.5 flex flex-col gap-2 min-w-0 first:pl-1 last:pr-1">
+    <div className="flex items-center justify-between gap-2 min-h-[16px]"><span className="label">{label}</span>{head}</div>
+    <div className={`fig ${big ? 'text-[42px]' : 'text-[26px]'} whitespace-nowrap overflow-hidden text-ellipsis`}>{value}</div>
+    {sub != null && <div className="font-typed text-[11.5px] text-ink-2 leading-snug">{sub}</div>}
+  </div>
+)
 
-export const stageTone = (s: string): 'up' | 'down' | 'warn' | 'neutral' | 'accent' => s === 'FINALIZED' ? 'up' : s === 'SAFE' ? 'accent' : s === 'POSTED' ? 'warn' : s === 'REORGED' ? 'down' : 'neutral'
-export const feedTone = (s: string): 'up' | 'down' | 'warn' | 'neutral' | 'accent' => s === 'OK' ? 'up' : s === 'MARKET_CLOSED' ? 'neutral' : s === 'STALE' || s === 'PAUSED' ? 'warn' : s === 'NOT_CONFIGURED' ? 'neutral' : 'down'
+export const Box = ({ on, children }: { on: boolean; children?: ReactNode }) => <span className="inline-flex items-center gap-1.5 font-typed text-[12px] whitespace-nowrap"><span className="box">{on ? 'X' : ''}</span>{children}</span>
 
-export const Empty = ({ children }: { children: ReactNode }) => <div className="text-[13px] text-ink-3 py-10 text-center">{children}</div>
-export const Spinner = () => <span className="inline-block w-3.5 h-3.5 rounded-full border-2 border-line-2 border-t-accent animate-spin" />
-export const Skeleton = ({ h = 14, w = '100%' }: { h?: number; w?: string | number }) => <span className="skeleton inline-block" style={{ height: h, width: w }} />
-
-export const Sparkline = ({ values, w = 120, h = 32, tone = 'accent' }: { values: number[]; w?: number; h?: number; tone?: 'accent' | 'up' | 'down' | 'ink' | 'accent-2' }) => {
-  if (values.length < 2) return <svg width={w} height={h} />
-  const min = Math.min(...values), max = Math.max(...values)
-  const pts = values.map((v, i) => [(i / (values.length - 1)) * w, h - ((v - min) / (max - min || 1)) * (h - 4) - 2])
-  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')
-  const color = tone === 'up' ? 'var(--color-up)' : tone === 'down' ? 'var(--color-down)' : tone === 'ink' ? 'var(--color-ink)' : tone === 'accent-2' ? 'var(--color-accent-2)' : 'var(--color-accent)'
-  const id = `g-${tone}-${w}`
-  return (
-    <svg width={w} height={h} className="overflow-visible">
-      <defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={color} stopOpacity=".28" /><stop offset="1" stopColor={color} stopOpacity="0" /></linearGradient></defs>
-      <path d={`${d} L${w},${h} L0,${h} Z`} fill={`url(#${id})`} />
-      <path d={d} fill="none" stroke={color} strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" />
-    </svg>
-  )
+const STAGES = ['SOFT', 'POSTED', 'SAFE', 'FINALIZED']
+/** Four tick boxes: R P C F */
+export const Progress = ({ stage }: { stage: string }) => {
+  const i = STAGES.indexOf(stage)
+  return <span className="inline-flex items-center gap-2">{STAGES.map((s, k) => <span key={s} className="inline-flex items-center gap-1" title={stageWord(s)}><span className="box">{k <= i ? 'X' : ''}</span><span className="label text-[9.5px]">{stageWord(s)[0]}</span></span>)}</span>
 }
 
-/** Area chart with axis labels for a time series of {t, v}. */
-export const AreaChart = ({ points, h = 160, format = (v: number) => num(v, 0), tone = 'accent' }: { points: { t: number; v: number }[]; h?: number; format?: (v: number) => string; tone?: 'accent' | 'accent-2' }) => {
+export const HatchBar = ({ frac, red }: { frac: number; red?: boolean }) => (
+  <div className="h-[11px] border border-ink/70 bg-paper w-full"><div className={`h-full ${red ? 'hatch-red' : 'hatch'}`} style={{ width: `${Math.max(1.5, Math.min(100, frac * 100))}%` }} /></div>
+)
+
+export const Empty = ({ children }: { children: ReactNode }) => <div className="font-typed text-[12.5px] text-pencil py-8 text-center italic">{children}</div>
+export const Spinner = () => <span className="font-typed text-[12px] text-pencil">working<span className="cursor ml-0.5" /></span>
+
+/** Ink line plotted on graph paper. */
+export const GraphChart = ({ points, h = 170, format = (v: number) => num(v, 0) }: { points: { t: number; v: number }[]; h?: number; format?: (v: number) => string }) => {
   const w = 1000
-  if (points.length < 2) return <div className="skeleton" style={{ height: h }} />
-  const vs = points.map((p) => p.v); const max = Math.max(...vs, 1); const min = 0
-  const x = (i: number) => (i / (points.length - 1)) * w; const y = (v: number) => h - 18 - ((v - min) / (max - min || 1)) * (h - 36)
+  if (points.length < 2) return <div className="inset" style={{ height: h }} />
+  const vs = points.map((p) => p.v); const max = Math.max(...vs, 1)
+  const x = (i: number) => (i / (points.length - 1)) * w; const y = (v: number) => h - 4 - (v / max) * (h - 24)
   const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ')
-  const color = tone === 'accent-2' ? 'var(--color-accent-2)' : 'var(--color-accent)'
-  const last = points[points.length - 1]
+  const peak = vs.indexOf(Math.max(...vs))
+  const fmtT = (t: number) => new Date(t * 1000).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', timeZone: 'America/New_York' })
   return (
-    <div className="relative">
-      <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="w-full" style={{ height: h }}>
-        <defs><linearGradient id={`area-${tone}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={color} stopOpacity=".35" /><stop offset="1" stopColor={color} stopOpacity="0" /></linearGradient></defs>
-        {[0.25, 0.5, 0.75].map((f) => <line key={f} x1="0" x2={w} y1={y(max * f)} y2={y(max * f)} stroke="var(--color-line)" strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
-        <path d={`${d} L${w},${h - 18} L0,${h - 18} Z`} fill={`url(#area-${tone})`} />
-        <path d={d} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-        <circle cx={x(points.length - 1)} cy={y(last.v)} r="4" fill={color} />
+    <div className="relative border border-rule-2" style={{ background: 'linear-gradient(#9fc0e0 1px, transparent 1px) 0 0 / 100% 20px, linear-gradient(90deg, #9fc0e0 1px, transparent 1px) 0 0 / 20px 100%', backgroundColor: '#EEF1F3' }}>
+      <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="w-full block" style={{ height: h }}>
+        <path d={`${d} L${w},${h} L0,${h} Z`} fill="#221F1A" fillOpacity=".06" />
+        <path d={d} fill="none" stroke="#221F1A" strokeWidth="1.9" vectorEffect="non-scaling-stroke" strokeLinejoin="round" style={{ filter: 'url(#pencil)' }} />
+        <line x1={x(peak)} x2={x(peak)} y1={y(vs[peak])} y2={h} stroke="#B3261E" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
       </svg>
-      <div className="absolute left-0 top-0 text-[10px] text-ink-3 num">{format(max)}</div>
-      <div className="absolute left-0 bottom-0 text-[10px] text-ink-3 num">{new Date(points[0].t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
-      <div className="absolute right-0 bottom-0 text-[10px] text-ink-3 num">now</div>
+      <div className="absolute left-2 top-1 font-typed text-[11px]">{format(max)}</div>
+      <div className="absolute left-2 bottom-1 font-typed text-[10.5px] text-ink-2">{fmtT(points[0].t)} ET</div>
+      <div className="absolute right-2 bottom-1 font-typed text-[10.5px] text-ink-2">now</div>
+      <div className="absolute font-hand text-red text-[17px] leading-none" style={{ left: `calc(${(peak / (points.length - 1)) * 100}% + 6px)`, top: 4 }}>peak {format(vs[peak])}</div>
     </div>
   )
 }
 
-export const Money = ({ v, compact }: { v: number | null | undefined; compact?: boolean }) => <span className="num">{usd(v, { compact })}</span>
-export const Num = ({ v, d = 2 }: { v: number | null | undefined; d?: number }) => <span className="num">{num(v, d)}</span>
+export const Money = ({ v, compact }: { v: number | null | undefined; compact?: boolean }) => <span className="font-typed">{usd(v, { compact })}</span>

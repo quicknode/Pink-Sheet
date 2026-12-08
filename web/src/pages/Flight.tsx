@@ -4,7 +4,7 @@ import { useFetch } from '../lib/useFetch'
 import { useLive } from '../lib/live'
 import type { Flight as FlightT, FlightRow, Token } from '../lib/api'
 import { api } from '../lib/api'
-import { Card, Stat, Pill, stageTone, Empty, Spinner } from '../components/ui'
+import { DocHead, Section, Strip, Figure, Stamp, StageStamp, Progress, Empty, Spinner, stageWord, stageTone } from '../components/ui'
 import TokenMark, { TokenCell } from '../components/TokenMark'
 import { usd, num, shares, short, ago, blockNum, dtFull } from '../lib/format'
 
@@ -33,27 +33,36 @@ export default function Flight() {
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-5 gap-4 rise">
-        <Stat glow label="In flight" value={usd(flight?.valueUsd, { compact: true })} sub={`${num(flight?.count ?? 0, 0)} transfers · ${blockNum(flight?.lagBlocks)} blocks to finality`} />
-        {byStage.map((b) => <Stat key={b.s} label={b.s} value={num(b.n, 0)} sub={<span className="num">{usd(b.usd, { compact: true })}</span>} icon={<span className={`w-2 h-2 rounded-full ${b.s === 'FINALIZED' ? 'bg-up' : b.s === 'SAFE' ? 'bg-accent-2' : b.s === 'POSTED' ? 'bg-warn' : 'bg-ink-4'}`} />} />)}
-      </div>
+    <div className="flex flex-col gap-7">
+      <DocHead title="Settlement log" form="Form N-2" fields={[
+        ['Head', blockNum(live.head?.number)],
+        ['Safe', blockNum(live.finality?.safe)],
+        ['Finalized', blockNum(live.finality?.finalized)],
+        ['Window', `${num(flight?.count ?? 0, 0)} transfers over ${blockNum(flight?.lagBlocks)} blocks`],
+        ['Stamps', 'Received = sequenced · Posted = batch on Ethereum · Cleared = safe · Final = finalized'],
+      ]} />
 
-      <Card title="Follow a transaction" right={busy ? <Spinner /> : null} className="rise-2">
-        <div className="flex gap-2">
-          <input className="input" placeholder="0x… transaction hash from the Robinhood Chain explorer" value={hash} onChange={(e) => setHash(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && follow()} />
-          <button className="btn btn-primary" onClick={() => follow()}>Follow</button>
+      <Strip cols={5}>
+        <Figure big label="In flight" value={usd(flight?.valueUsd, { compact: true })} sub={`${num(flight?.count ?? 0, 0)} transfers · ${blockNum(flight?.lagBlocks)} blocks to finality`} />
+        {byStage.map((b) => <Figure key={b.s} label={<Stamp tone={stageTone(b.s)} size="sm" seed={`hdr-${b.s}`}>{stageWord(b.s)}</Stamp>} value={num(b.n, 0)} sub={usd(b.usd, { compact: true })} />)}
+      </Strip>
+
+      <Section className="rise" no="1." title="Transaction inquiry" right={busy ? <Spinner /> : 'paste a Robinhood Chain tx hash'}>
+        <div className="flex gap-3 items-end">
+          <span className="label pb-2">Tx hash</span>
+          <input className="input" placeholder="0x…" value={hash} onChange={(e) => setHash(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && follow()} />
+          <button className="btn btn-primary" onClick={() => follow()}>Look up</button>
         </div>
         {tx && <TxPanel tx={tx} now={live.now} />}
-      </Card>
+      </Section>
 
-      <Card title="Departures" pad={false} className="rise-3" right={
-        <div className="flex items-center gap-2">
-          <select className="input py-1.5 w-44" value={filter} onChange={(e) => setFilter(e.target.value)}><option value="">All tokens</option>{symbols.map((s) => <option key={s}>{s}</option>)}</select>
-          <span className="text-[12px] text-ink-3">{num(shown.length, 0)} rows</span>
+      <Section className="rise-2" no="2." title="Departures" right={
+        <div className="flex items-center gap-3">
+          <select className="input py-1 w-40" value={filter} onChange={(e) => setFilter(e.target.value)}><option value="">All tokens</option>{symbols.map((s) => <option key={s}>{s}</option>)}</select>
+          <span>{num(shown.length, 0)} lines</span>
         </div>}>
-        <Board rows={shown} now={live.now} onFollow={(h) => { setHash(h); follow(h) }} names={byAddr} />
-      </Card>
+        <Board rows={shown} now={live.now} onFollow={(h) => { setHash(h); follow(h); window.scrollTo({ top: 0, behavior: 'smooth' }) }} names={byAddr} />
+      </Section>
     </div>
   )
 }
@@ -61,68 +70,72 @@ export default function Flight() {
 function Board({ rows, now, onFollow, names }: { rows: FlightRow[]; now: number; onFollow: (h: string) => void; names: Map<string, Token> }) {
   if (!rows.length) return <Empty>Nothing in flight.</Empty>
   return (
-    <div className="max-h-[680px] overflow-auto">
-      <table className="w-full">
-        <thead className="sticky top-0 bg-card z-10"><tr><th className="th">Token</th><th className="th">Shares</th><th className="th">USD</th><th className="th">From</th><th className="th">To</th><th className="th">Block</th><th className="th">Age</th><th className="th">Stage</th><th className="th">Progress</th></tr></thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={`${r.txHash}-${r.logIndex}-${i}`} className="row-hover cursor-pointer" onClick={() => onFollow(r.txHash)}>
-              <td className="td"><TokenCell address={r.token} symbol={r.symbol} name={names.get(r.token.toLowerCase())?.name} /></td>
-              <td className="td num">{shares(r.shares)}</td>
-              <td className="td num font-semibold">{usd(r.usd)}</td>
-              <td className="td num text-ink-3">{short(r.from)}</td>
-              <td className="td num text-ink-3">{short(r.to)}</td>
-              <td className="td num text-ink-3">{blockNum(r.block)}</td>
-              <td className="td num text-ink-3">{ago(now - r.ts)}</td>
-              <td className="td"><Pill tone={stageTone(r.stage)}>{r.stage}</Pill></td>
-              <td className="td w-40"><Progress stage={r.stage} /></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="sprocket border-y border-rule-2 -mx-9">
+      <div className="max-h-[720px] overflow-auto">
+        <table className="w-full greenbar">
+          <thead className="sticky top-0 bg-paper z-10"><tr><th className="th">Token</th><th className="th text-right">Shares</th><th className="th text-right">USD</th><th className="th">From</th><th className="th">To</th><th className="th text-right">Block</th><th className="th text-right">Age</th><th className="th">Stage</th><th className="th">R P C F</th></tr></thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={`${r.txHash}-${r.logIndex}-${i}`} className="row-hover cursor-pointer" onClick={() => onFollow(r.txHash)}>
+                <td className="td"><TokenCell address={r.token} symbol={r.symbol} name={names.get(r.token.toLowerCase())?.name} /></td>
+                <td className="td text-right">{shares(r.shares)}</td>
+                <td className="td text-right font-bold">{usd(r.usd)}</td>
+                <td className="td text-ink-2">{short(r.from)}</td>
+                <td className="td text-ink-2">{short(r.to)}</td>
+                <td className="td text-right text-ink-2">{blockNum(r.block)}</td>
+                <td className="td text-right text-ink-2">{ago(now - r.ts)}</td>
+                <td className="td"><StageStamp stage={r.stage} seed={r.txHash} /></td>
+                <td className="td"><Progress stage={r.stage} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }
 
-export function Progress({ stage }: { stage: string }) {
-  const i = STAGES.indexOf(stage as any)
-  return <div className="flex items-center gap-1">{STAGES.map((s, k) => <div key={s} className={`h-1.5 flex-1 rounded-full ${k <= i ? (k === 3 ? 'bg-up' : k === 2 ? 'bg-accent-2' : 'bg-accent') : 'bg-bg-3'}`} title={s} />)}</div>
-}
-
 function TxPanel({ tx, now }: { tx: any; now: number }) {
-  if (tx.error) return <div className="mt-4 text-[13px] text-down">{tx.error}</div>
+  if (tx.error) return <div className="mt-4 font-typed text-[12.5px] text-red">{tx.error}</div>
   const f = tx.finality; const rc = tx.receipt
-  if (!rc) return <div className="mt-4 text-[13px] text-ink-3">Not found on Robinhood Chain mainnet.</div>
+  if (!rc) return <div className="mt-4 font-typed text-[12.5px] text-pencil italic">Not found on Robinhood Chain mainnet.</div>
   const est = f?.estimates
+  const idx = STAGES.indexOf(f?.stage)
   return (
-    <div className="mt-4 grid grid-cols-3 gap-4">
-      <div className="col-span-2 rounded-2xl border border-line bg-bg-2 p-4">
-        <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-          <div className="flex items-center gap-2 text-[12px] text-ink-3"><Pill tone={stageTone(f?.stage ?? 'SOFT')}>{f?.stage ?? '…'}</Pill><span>block <span className="num">{blockNum(Number(rc.blockNumber))}</span></span>{f?.batchNumber != null && <span>· batch <span className="num">#{f.batchNumber}</span></span>}{f?.l1Confirmations != null && <span>· <span className="num">{num(f.l1Confirmations, 0)}</span> L1 confirmations</span>}{f?.l1BatchTx && <a className="text-accent" href={`https://etherscan.io/tx/${f.l1BatchTx}`} target="_blank" rel="noreferrer">L1 batch tx ↗</a>}{f?.error && <span className="text-down">{f.error}</span>}</div>
-          <a className="text-[12px] text-accent" href={`https://robinhoodchain.blockscout.com/tx/${rc.transactionHash}`} target="_blank" rel="noreferrer">Explorer ↗</a>
+    <div className="mt-5 grid grid-cols-3 gap-8">
+      <div className="col-span-2">
+        <div className="flex items-center gap-4 font-typed text-[12px] mb-4 flex-wrap">
+          <span>tx <b>{short(rc.transactionHash, 8)}</b></span>
+          <span>block <b>{blockNum(Number(rc.blockNumber))}</b></span>
+          {f?.batchNumber != null && <span>batch <b>#{f.batchNumber}</b></span>}
+          {f?.l1Confirmations != null && <span><b>{num(f.l1Confirmations, 0)}</b> L1 confirmations</span>}
+          {f?.l1BatchTx && <a className="underline decoration-dotted hover:text-red" href={`https://etherscan.io/tx/${f.l1BatchTx}`} target="_blank" rel="noreferrer">L1 batch tx</a>}
+          <a className="underline decoration-dotted hover:text-red ml-auto" href={`https://robinhoodchain.blockscout.com/tx/${rc.transactionHash}`} target="_blank" rel="noreferrer">explorer</a>
+          {f?.error && <span className="text-red">{f.error}</span>}
         </div>
-        <div className="grid grid-cols-4 gap-2">
+        {/* the ticket: four stamp slots */}
+        <div className="grid grid-cols-4 border-y-2 border-ink divide-x divide-rule-2">
           {STAGES.map((s, i) => {
-            const idx = STAGES.indexOf(f?.stage); const done = i <= idx
+            const done = i <= idx
             const when = s === 'SAFE' ? est?.safeAt : s === 'FINALIZED' ? est?.finalizedAt : null
             return (
-              <div key={s} className={`rounded-xl p-3 border ${done ? 'bg-accent/10 border-accent/40' : 'bg-card border-line'}`}>
-                <div className={`text-[11px] font-semibold ${done ? 'text-accent' : 'text-ink-3'}`}>{s}</div>
-                <div className="text-[12px] mt-1 text-ink-2">{done ? 'reached' : when ? `~${ago(Math.max(0, when - now))}` : s === 'POSTED' ? '~40 s after inclusion' : s === 'SAFE' ? '~6 to 13 min' : '~13 to 19 min'}</div>
+              <div key={s} className="h-[96px] flex flex-col items-center justify-center gap-2 relative">
+                <span className="label absolute top-2 left-3">{i + 1}. {stageWord(s)}</span>
+                {done ? <StageStamp stage={s} size="lg" seed={`${rc.transactionHash}-${s}`} animate={i === idx} /> : <span className="hand">{when ? `~${ago(Math.max(0, when - now))}` : s === 'POSTED' ? '~40 s after inclusion' : s === 'SAFE' ? '~6 to 13 min' : '~13 to 19 min'}</span>}
               </div>
             )
           })}
         </div>
-        {f?.warnings?.length ? <div className="text-[11px] text-ink-3 mt-3">{f.warnings.join(' · ')}</div> : null}
+        {f?.warnings?.length ? <div className="font-typed text-[11px] text-ink-2 mt-2">{f.warnings.join(' · ')}</div> : null}
       </div>
-      <div className="rounded-2xl border border-line bg-bg-2 p-4">
+      <div className="copy px-4 py-3 rotate-[0.4deg] self-start">
         <div className="label mb-2">Stock token transfers in this tx</div>
         {tx.transfers?.length ? tx.transfers.map((t: FlightRow) => (
-          <div key={t.logIndex} className="flex items-center justify-between py-2 border-b border-line/70 last:border-0 text-[12px] gap-2">
-            <span className="flex items-center gap-2"><TokenMark address={t.token} symbol={t.symbol} size={22} /><span className="font-semibold">{t.symbol}</span></span><span className="num">{shares(t.shares)} sh</span><span className="num text-ink-2">{usd(t.usd)}</span><Link className="num text-accent" to={`/wallet?a=${t.to}`}>{short(t.to)}</Link>
+          <div key={t.logIndex} className="flex items-center justify-between py-1.5 border-b border-carbon/20 last:border-0 font-typed text-[12px] gap-2">
+            <span className="flex items-center gap-2"><TokenMark address={t.token} symbol={t.symbol} size={18} /><b>{t.symbol}</b></span><span>{shares(t.shares)} sh</span><span>{usd(t.usd)}</span><Link className="underline decoration-dotted" to={`/wallet?a=${t.to}`}>{short(t.to)}</Link>
           </div>
-        )) : <div className="text-[12px] text-ink-3">None indexed for this hash.</div>}
-        {tx.transfers?.[0]?.ts ? <div className="text-[11px] text-ink-3 mt-3">Included {dtFull(tx.transfers[0].ts)}</div> : null}
+        )) : <div className="font-typed text-[12px] opacity-70">None indexed for this hash.</div>}
+        {tx.transfers?.[0]?.ts ? <div className="font-typed text-[10.5px] opacity-70 mt-2">Included {dtFull(tx.transfers[0].ts)}</div> : null}
       </div>
     </div>
   )
