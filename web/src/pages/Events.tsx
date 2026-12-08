@@ -3,9 +3,9 @@ import { useSearchParams } from 'react-router-dom'
 import { useFetch } from '../lib/useFetch'
 import { useScrub } from '../lib/live'
 import type { Action, Token } from '../lib/api'
-import { DocHead, Section, Strip, Figure, Empty, Loading, Cols, W } from '../components/ui'
+import { Lead, F, Sec, KeyFigures, PullFigures, LiveOnly, Empty, Loading, Box, Cols, W, Th, useSort, type KeyCell } from '../components/ui'
 import TokenMark, { TokenCell } from '../components/TokenMark'
-import { num, dtFull, dt, blockNum, label, impact } from '../lib/format'
+import { num, dtFull, dt, blockNum, label, impact, actionVerb, DASH } from '../lib/format'
 import { Countdown } from '../components/SessionClock'
 
 export default function Events() {
@@ -22,51 +22,61 @@ export default function Events() {
   const byType = useMemo(() => past.reduce<Record<string, number>>((m, a) => { m[a.type] = (m[a.type] ?? 0) + 1; return m }, {}), [past])
   const pending = (tokens ?? []).filter((t) => t.pendingMultiplier)
   const next = scheduled[0]
-  const latestDay = past[0] ? past.filter((a) => Math.abs(a.effectiveAt - past[0].effectiveAt) < 3600) : []
+  const latest = past[0] ? past.filter((a) => Math.abs(a.effectiveAt - past[0].effectiveAt) < 3600) : []
   const api = data?.source === 'api'
+  const keys = useMemo(() => ({ effective: (a: Action) => a.effectiveAt, impact: (a: Action) => Number(a.ratio) }), [])
+  const { sorted, key, dir, onSort } = useSort(shown, keys); const sort = { key, dir, onSort }
+
+  const headline = !data ? 'Loading the latest edition' : next ? <>{next.symbol} {actionVerb(next.type, next.ratio)} in <Countdown until={next.effectiveAt} /></> : <>No corporate action is scheduled; {num(past.length, 0)} are on record</>
+  const deck = data && <>
+    {past[0] && <>The last batch landed <F>{dt(past[0].effectiveAt)}</F>: {latest.length} {latest.length === 1 ? 'dividend' : 'dividends'} across {latest.slice(0, 5).map((a) => a.symbol).join(', ')}{latest.length > 5 ? ` and ${latest.length - 5} more` : ''}. </>}
+    Robinhood schedules the multiplier change onchain ahead of time; it appears here the moment it does.
+  </>
+  const cells: KeyCell[] = [
+    { hero: true, label: 'Next action', value: next ? <>{next.symbol} · <Countdown until={next.effectiveAt} /></> : <span className="text-ink-2">None scheduled</span>, note: next ? `${label(next.type)} · ratio ${Number(next.ratio).toFixed(6)} · ${dtFull(next.effectiveAt)}` : 'Appears here as soon as Robinhood schedules one onchain' },
+    { label: 'Actions on record', value: data ? num(past.length, 0) : 'Loading…', note: Object.entries(byType).map(([t, n]) => `${n} ${label(t).toLowerCase()}`).join(' · ') },
+    { label: 'Latest batch', value: latest.length ? <span className="inline-flex items-center gap-1 align-middle">{latest.slice(0, 3).map((a) => <TokenMark key={a.token} symbol={a.symbol} eager />)}<span className="ml-1">{latest.slice(0, 3).map((a) => a.symbol).join(', ')}{latest.length > 3 ? ` +${latest.length - 3}` : ''}</span></span> : DASH, note: past[0] ? `${latest.length} ${latest.length === 1 ? 'dividend' : 'dividends'} landed ${dt(past[0].effectiveAt)}` : '' },
+    { label: 'Pending multipliers', value: tokens ? num(pending.length, 0) : 'Loading…', unit: 'tokens' },
+    { label: 'Source', value: data ? (api ? 'Stock Token API' : 'Storage') : 'Loading…', note: api ? 'Every action, with the block and tx it landed in' : 'Only the latest action per token is readable without the API' },
+  ]
   return (
     <div className="flex flex-col gap-12">
-      <DocHead title="Notice of corporate action" form="Notice of corporate action · Form 3" scrub={{ block, mode: 'live' }} fields={[
-        ['On record', data ? `${num(past.length, 0)} actions` : 'Loading…'],
-        ['Scheduled', data ? num(scheduled.length, 0) : 'Loading…'],
-        ['Pending multipliers', tokens ? `${pending.length} tokens` : 'Loading…'],
-        ['Source', data ? (api ? 'Stock Token API' : 'Contract storage') : 'Loading…'],
-      ]} />
-
-      <Strip>
-        <Figure hero label="Next action" value={next ? <span className="inline-flex items-center gap-2"><TokenMark symbol={next.symbol} eager />{next.symbol} <Countdown until={next.effectiveAt} /></span> : <span className="text-ink-2">None scheduled</span>} sub={next ? `${label(next.type)} · ratio ${Number(next.ratio).toFixed(6)} · ${dtFull(next.effectiveAt)}` : 'Appears here as soon as Robinhood schedules one onchain.'} />
-        <Figure label="Actions on record" value={data ? num(past.length, 0) : '—'} sub={Object.entries(byType).map(([t, n]) => `${n} ${label(t).toLowerCase()}`).join(' · ')} />
-        <Figure label="Latest batch" value={latestDay.length ? <span className="inline-flex items-center gap-2"><TokenMark symbol={latestDay[0].symbol} eager /><span>{latestDay.slice(0, 4).map((a) => a.symbol).join(', ')}{latestDay.length > 4 ? ` +${latestDay.length - 4}` : ''}</span></span> : '—'} sub={past[0] ? `${latestDay.length} ${latestDay.length === 1 ? 'dividend' : 'dividends'} landed ${dt(past[0].effectiveAt)}` : ''} />
-        <Figure label="Source" value={api ? 'Stock Token API' : 'Storage'} sub={api ? 'Every action, with the block and tx it landed in' : 'Only the latest action per token is readable without the API'} />
-      </Strip>
-
-      {next && (
-        <div>
-          <div className="border-y border-rule py-6 flex items-center gap-8">
-            <span className="inline-flex items-center gap-3"><TokenMark symbol={next.symbol} size={24} eager /><span className="t-figure">{next.symbol}</span></span>
-            <span className="t-display"><Countdown until={next.effectiveAt} /></span>
-            <div className="ml-auto grid grid-cols-4 gap-8">
-              <Field k="Token" v={next.symbol} /><Field k="Action" v={label(next.type)} /><Field k="Multiplier" v={`${Number(next.oldMultiplier).toFixed(6)} → ${Number(next.newMultiplier).toFixed(6)}`} /><Field k="Lands" v={dtFull(next.effectiveAt)} />
-            </div>
+      {next ? (
+        <div className="grid grid-cols-12 gap-7">
+          <div className="col col-span-8">
+            <Lead kicker="Corporate actions" headline={headline} deck={deck} />
+            <Box title={`Notice of ${label(next.type).toLowerCase()}`}>
+              <div className="flex items-center gap-3 mb-3"><TokenMark symbol={next.symbol} size={20} eager /><span className="t-figure text-ink">{next.symbol}</span><span className="t-figure text-ink-2 ml-auto"><Countdown until={next.effectiveAt} /></span></div>
+              <div className="grid grid-cols-4 gap-7">
+                <Field k="Token" v={next.symbol} /><Field k="Action" v={label(next.type)} /><Field k="Multiplier" v={`${Number(next.oldMultiplier).toFixed(6)} → ${Number(next.newMultiplier).toFixed(6)}`} /><Field k="Lands" v={dtFull(next.effectiveAt)} />
+              </div>
+              <p className="t-caption text-ink-2 mt-3">Feeds for this token should read paused around the flip. Every holder’s share count changes in one block; raw balances do not move.</p>
+            </Box>
           </div>
-          <div className="t-small text-ink-2 mt-4">Feeds for this token should read paused around the flip. Every holder’s share count changes in one block; raw balances do not move.</div>
+          <div className="col col-span-4"><Sec title="Key figures" sub><KeyFigures cells={cells} /></Sec></div>
+        </div>
+      ) : (
+        <div>
+          <Lead kicker="Corporate actions" headline={headline} deck={deck} />
+          <PullFigures items={cells.map((c) => ({ label: c.label, value: c.value, note: c.note, hero: false }))} />
         </div>
       )}
 
-      <Section no="1" title="Actions on record" right={<select className="input w-40" value={sym} onChange={(e) => setSym(e.target.value)}><option value="">All tokens</option>{symbols.map((s) => <option key={s}>{s}</option>)}</select>}>
+      <Sec title="Notices" right={<select className="input w-40" value={sym} onChange={(e) => setSym(e.target.value)}><option value="">All tokens</option>{symbols.map((s) => <option key={s}>{s}</option>)}</select>}>
+        {block != null && <LiveOnly />}
         {shown.length === 0 ? (loading ? <Loading h={200} /> : <Empty>No actions.</Empty>) : (
-          <table className="w-full">
-            <Cols widths={[undefined, W.type, 96, W.when, W.block, W.mult, W.mult, W.mult, W.pct]} />
-            <thead><tr><th className="th">Token</th><th className="th">Type</th><th className="th">Source</th><th className="th">Effective</th><th className="th num">Block</th><th className="th num">Old multiplier</th><th className="th num">New multiplier</th><th className="th num">Ratio</th><th className="th num">Share impact</th></tr></thead>
-            <tbody>{shown.map((a, i) => <Row key={`${a.token}-${a.effectiveAt}-${i}`} a={a} name={byAddr.get(a.token.toLowerCase())?.name} eager={i < 12} />)}</tbody>
+          <table>
+            <Cols widths={[undefined, W.type, W.count, W.when, W.block, W.mult, W.mult, W.mult, W.pct]} />
+            <thead><tr><Th>Token</Th><Th>Type</Th><Th>Source</Th><Th k="effective" sort={sort}>Effective</Th><Th num>Block</Th><Th num>Old mult.</Th><Th num>New mult.</Th><Th num>Ratio</Th><Th k="impact" sort={sort} num>Share impact</Th></tr></thead>
+            <tbody>{sorted.map((a, i) => <Row key={`${a.token}-${a.effectiveAt}-${i}`} a={a} name={byAddr.get(a.token.toLowerCase())?.name} eager={i < 12} />)}</tbody>
           </table>
         )}
-      </Section>
+      </Sec>
     </div>
   )
 }
 
-const Field = ({ k, v }: { k: string; v: string }) => <div className="min-w-0"><div className="t-label">{k}</div><div className="t-body mt-1 whitespace-nowrap">{v}</div></div>
+const Field = ({ k, v }: { k: string; v: string }) => <div className="min-w-0"><div className="t-label text-ink-2">{k}</div><div className="t-body text-ink mt-1 whitespace-nowrap overflow-hidden text-ellipsis">{v}</div></div>
 
 const Row = memo(function Row({ a, name, eager }: { a: Action; name?: string; eager: boolean }) {
   return (
@@ -79,7 +89,7 @@ const Row = memo(function Row({ a, name, eager }: { a: Action; name?: string; ea
       <td className="td num text-ink-2">{Number(a.oldMultiplier).toFixed(6)}</td>
       <td className="td num">{Number(a.newMultiplier).toFixed(6)}</td>
       <td className="td num">×{Number(a.ratio).toFixed(6)}</td>
-      <td className={`td num font-semibold ${Number(a.ratio) < 1 ? 'text-red' : ''}`}>{impact(a.ratio)}</td>
+      <td className={`td num ${Number(a.ratio) < 1 ? 'text-red' : ''}`}>{impact(a.ratio)}</td>
     </tr>
   )
 })

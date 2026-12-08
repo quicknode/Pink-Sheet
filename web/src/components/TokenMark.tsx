@@ -1,12 +1,14 @@
-import { memo, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 
-/** Company mark in a fixed box, grayscale, no background. Robinhood's CDN and Trust Wallet serve the Robinhood feather
- *  for every token, so marks come from ticker-keyed logo services, then a bordered box with the first two letters.
- *  Each symbol resolves its source once (module-level), and a faint or mostly-white image falls back to the letter box. */
-const sources = (symbol: string) => { const t = encodeURIComponent(symbol); return [`https://financialmodelingprep.com/image-stock/${t}.png`, `https://assets.parqet.com/logos/symbol/${t}?format=png`] }
+/** Company mark in a 16px box, full colour. Robinhood's CDN and Trust Wallet serve the Robinhood feather for every token,
+ *  so marks come from a ticker-keyed logo service that sends CORS headers (the ink-coverage check needs a clean canvas),
+ *  then a bordered box with the first two letters. Each symbol resolves once, module-wide, so every mark for it agrees. */
+const sources = (symbol: string) => [`https://financialmodelingprep.com/image-stock/${encodeURIComponent(symbol)}.png`]
 const resolved = new Map<string, number>()
-const listeners = new Map<string, Set<() => void>>()
-const settle = (symbol: string, i: number) => { resolved.set(symbol, i); listeners.get(symbol)?.forEach((f) => f()); listeners.delete(symbol) }
+const listeners = new Map<string, Set<(i: number) => void>>()
+/** Once a symbol settles on a source, every mounted mark for it switches to that source. */
+const settle = (symbol: string, i: number) => { resolved.set(symbol, i); listeners.get(symbol)?.forEach((f) => f(i)) }
+const THRESHOLD = 0.12
 
 /** Ink coverage of a loaded image, 0..1. Returns null when the canvas is tainted by CORS. */
 const coverage = (img: HTMLImageElement) => {
@@ -15,30 +17,35 @@ const coverage = (img: HTMLImageElement) => {
     const ctx = c.getContext('2d', { willReadFrequently: true }); if (!ctx) return null
     ctx.drawImage(img, 0, 0, 16, 16)
     const d = ctx.getImageData(0, 0, 16, 16).data; let ink = 0
-    for (let i = 0; i < d.length; i += 4) { const lum = (d[i] + d[i + 1] + d[i + 2]) / 3; if (d[i + 3] > 80 && lum < 200) ink++ }
+    for (let i = 0; i < d.length; i += 4) { const lum = (d[i] + d[i + 1] + d[i + 2]) / 3; if (d[i + 3] > 80 && lum < 215) ink++ }
     return ink / 256
   } catch { return null }
 }
 
-const TokenMark = memo(function TokenMark({ symbol, size = 20, className = '', eager }: { symbol: string; size?: number; className?: string; eager?: boolean }) {
+const TokenMark = memo(function TokenMark({ symbol, size = 16, className = '', eager }: { symbol: string; size?: 16 | 20; className?: string; eager?: boolean }) {
   const [i, setI] = useState(() => resolved.get(symbol) ?? 0)
+  useEffect(() => {
+    if (resolved.has(symbol)) { setI(resolved.get(symbol)!); return }
+    let set = listeners.get(symbol); if (!set) { set = new Set(); listeners.set(symbol, set) }
+    set.add(setI); return () => { set!.delete(setI) }
+  }, [symbol])
   const srcs = sources(symbol)
-  if (i >= srcs.length) return <span className={`inline-grid place-items-center border border-ink t-small font-semibold shrink-0 ${className}`} style={{ width: size, height: size }}>{symbol.slice(0, 2)}</span>
-  const next = () => { const n = i + 1; if (!resolved.has(symbol) || resolved.get(symbol)! < n) settle(symbol, n); setI(n) }
+  if (i >= srcs.length) return <span className={`inline-grid place-items-center border border-ink t-small font-semibold text-ink shrink-0 leading-none ${className}`} style={{ width: size, height: size, letterSpacing: '-0.02em' }}>{symbol.slice(0, 2)}</span>
+  const next = () => { if (resolved.has(symbol)) return; settle(symbol, i + 1) }
   return (
-    <img key={i} src={srcs[i]} alt="" width={size} height={size} loading={eager ? 'eager' : 'lazy'} decoding="async" crossOrigin={i === 0 ? 'anonymous' : undefined}
+    <img key={i} src={srcs[i]} alt="" width={size} height={size} loading={eager ? 'eager' : 'lazy'} decoding="async" crossOrigin="anonymous"
       onError={next}
-      onLoad={(e) => { if (resolved.has(symbol)) return; const cov = coverage(e.currentTarget); if (cov != null && cov < 0.06) next(); else settle(symbol, i) }}
-      className={`shrink-0 object-contain ${className}`} style={{ width: size, height: size, filter: 'grayscale(1)' }} />
+      onLoad={(e) => { if (resolved.has(symbol)) return; const cov = coverage(e.currentTarget); if (cov == null || cov < THRESHOLD) next(); else settle(symbol, i) }}
+      className={`shrink-0 object-contain ${className}`} style={{ width: size, height: size }} />
   )
 })
 export default TokenMark
 
-export const TokenCell = memo(function TokenCell({ symbol, name, size = 20, eager }: { symbol: string; name?: string; size?: number; eager?: boolean }) {
+export const TokenCell = memo(function TokenCell({ symbol, name, eager }: { symbol: string; name?: string; eager?: boolean }) {
   return (
-    <span className="inline-flex items-center gap-2 min-w-0 max-w-full">
-      <TokenMark symbol={symbol} size={size} eager={eager} />
-      <span className="font-semibold">{symbol}</span>
+    <span className="inline-flex items-center gap-[6px] min-w-0 max-w-full align-middle">
+      <TokenMark symbol={symbol} eager={eager} />
+      <span className="font-bold tracking-[0.02em]">{symbol}</span>
       {name && <span className="t-small text-ink-2 truncate min-w-0">{name}</span>}
     </span>
   )

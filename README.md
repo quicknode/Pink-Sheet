@@ -1,18 +1,18 @@
-# Nottingham
+# Pink Sheet
 
-A back office for self-custody stock tokens on Robinhood Chain. It does the four things a brokerage's back office does, for wallets instead of accounts: settlement monitoring, corporate action processing, risk stress tests, and statements. Every screen is the chain's state at a chosen block.
+A back office for self-custody stock tokens on Robinhood Chain Mainnet, laid out as the markets pages of a salmon financial daily. Every page is a serif headline written from live chain state, with the tables under it. It does the four things a brokerage's back office does, for wallets instead of accounts: settlement monitoring, corporate action processing, risk stress tests, and statements. Every screen is the chain's state at a chosen block.
 
-Built on a Quicknode Robinhood Chain mainnet endpoint with the Stock Token API add-on. Falls back to raw RPC reads when the add-on is off, with reduced coverage.
+Built on a Quicknode Robinhood Chain Mainnet endpoint with the Stock Token API add-on. Falls back to raw RPC reads when the add-on is off, with reduced coverage.
 
 ## Modules
 
-- **Desk**: value in flight (stock token USD past the sequencer but not Ethereum-final), the finality lag, the US market session and Robinhood's mint window, every token's Chainlink feed status, the next scheduled corporate action, and last-hour volume by token.
-- **Flight**: a departures board of every stock token transfer, in shares and dollars, rolling SOFT, POSTED, SAFE, FINALIZED against the chain's safe and finalized tags. Paste a hash to follow one.
-- **Events**: corporate actions, scheduled and past. Robinhood schedules the multiplier change onchain ahead of time (`_newMultiplier`, `_effectiveAt`), so the countdown comes from the contract itself.
-- **Drill**: stress-tests every Morpho Blue market that uses a stock token as collateral against a split, a reverse split, a reinvested dividend, a price shock, or a stale feed, on live mainnet state, through `eth_simulateV1` state overrides. It re-runs each market's own oracle inside the simulated block and recomputes every borrower's LTV against the market's LLTV. Oracles are classified as *adjusts* (multiplier-aware), *halts* (reverts, which freezes the market), or *misprices* (moves by the full ratio). Nothing is signed or sent.
-- **Wallet**: positions in shares and USD at any block, every dividend and split the wallet received with the shares it gained, and a printable statement where every number carries the block it was read at.
+- **Desk** (the front page): value in flight (stock token USD past the sequencer but not Ethereum-final), the finality lag, the US market session and Robinhood's mint window, every token's Chainlink feed status, the next scheduled corporate action, and last-hour volume by token.
+- **Flight** (Settlement): every stock token transfer, in shares and dollars, rolling Received, Posted, Cleared, Final against the chain's safe and finalized tags. Click a line to open its ticket, or paste a hash.
+- **Events** (Corporate actions): corporate actions, scheduled and past. Robinhood schedules the multiplier change onchain ahead of time (`_newMultiplier`, `_effectiveAt`), so the countdown comes from the contract itself.
+- **Drill** (Stress test): stress-tests every Morpho Blue market that uses a stock token as collateral against a split, a reverse split, a reinvested dividend, a price shock, or a stale feed, on live mainnet state, through `eth_simulateV1` state overrides. It re-runs each market's own oracle inside the simulated block and recomputes every borrower's LTV against the market's LLTV. Oracles are classified as *adjusts* (multiplier-aware), *halts* (reverts, which freezes the market), or *misprices* (moves by the full ratio). Nothing is signed or sent.
+- **Wallet** (Statement of account): positions in shares and USD at any block, every dividend and split the wallet received with the shares it gained, and a printable statement where every number carries the block it was read at.
 
-The block scrubber in the header puts every module at the same historical block.
+The dateline at the top is the edition control: click the block or the date to open a past edition by block number or by date and time. Desk and Wallet re-read at that block; Flight, Events and Drill are live only and say so.
 
 ## How the Drill works
 
@@ -23,7 +23,7 @@ The drill overrides those slots and the Chainlink aggregator's latest transmissi
 ## Run it
 
 ```
-cp .env.example .env     # add your Quicknode Robinhood Chain mainnet endpoint (HTTP and WSS)
+cp .env.example .env     # add your Quicknode Robinhood Chain Mainnet endpoint (HTTP and WSS)
 npm install && npm --prefix web install
 npm run dev              # server on :8790, web on :5190
 ```
@@ -49,7 +49,7 @@ Without `ROBINHOOD_RPC` the server uses Quicknode's docs demo endpoint, which ha
 | Simulation and tracing | `eth_simulateV1` with state overrides, `debug_traceCall` (prestateTracer, callTracer) |
 | Heads | `eth_subscribe` newHeads over WSS |
 
-No third-party indexer is in the path. Chain ID 4663. Morpho Blue `0x9D53d5E3bd5E8d4Cbfa6DB1ca238AEA02E651010`. USDG `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`.
+No third-party indexer is in the path. Morpho Blue `0x9D53d5E3bd5E8d4Cbfa6DB1ca238AEA02E651010`. USDG `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`.
 
 ### Streams
 

@@ -6,6 +6,7 @@ export function useFetch<T>(path: string | null, every = 0, deps: unknown[] = []
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(!!path)
+  const [gen, setGen] = useState(0)
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
@@ -19,6 +20,6 @@ export function useFetch<T>(path: string | null, every = 0, deps: unknown[] = []
     setLoading(true); run()
     return () => { alive.current = false; clearTimeout(t) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, every, ...deps])
-  return { data, error, loading, setData }
+  }, [path, every, gen, ...deps])
+  return { data, error, loading, setData, reload: () => setGen((g) => g + 1) }
 }

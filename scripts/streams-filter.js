@@ -1,4 +1,4 @@
-// Quicknode Streams filter for Nottingham. Dataset: logs (payload is nested: blocks -> transactions -> logs).
+// Quicknode Streams filter for Pink Sheet. Dataset: logs (payload is nested: blocks -> transactions -> logs).
 // Keeps every ERC-20 Transfer log (the server drops non-stock-token emitters) and Morpho Blue CreateMarket / Borrow logs.
 function main(stream) {
   const MORPHO = '0x9d53d5e3bd5e8d4cbfa6db1ca238aea02e651010'

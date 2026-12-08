@@ -1,6 +1,12 @@
 import { DatabaseSync } from 'node:sqlite'
+import { existsSync } from 'node:fs'
 import { config } from '../config.js'
 
+// one-time migration from the app's old name: copy the old database (including its WAL) into the new file
+if (!existsSync(config.dbPath) && config.dbPath === 'pinksheet.db' && existsSync('nottingham.db')) {
+  const old = new DatabaseSync('nottingham.db'); old.exec(`vacuum into '${config.dbPath}'`); old.close()
+  console.log('migrated nottingham.db -> pinksheet.db')
+}
 export const db = new DatabaseSync(config.dbPath)
 db.exec(`
   pragma journal_mode = wal;

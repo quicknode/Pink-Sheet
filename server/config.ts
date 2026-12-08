@@ -10,7 +10,7 @@ export const config = {
   // when a Stream delivers transfers, the collector stops polling eth_getLogs
   streamsOnly: process.env.STREAMS_ONLY === '1',
   chainId: 4663,
-  dbPath: process.env.DB_PATH || 'nottingham.db',
+  dbPath: process.env.DB_PATH || 'pinksheet.db',
   // contracts on Robinhood Chain mainnet
   morphoBlue: '0x9D53d5E3bd5E8d4Cbfa6DB1ca238AEA02E651010' as const,
   uniV4PoolManager: '0x8366a39cc670b4001a1121b8f6a443a643e40951' as const,

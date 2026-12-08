@@ -1,77 +1,101 @@
 @import "tailwindcss";
 
-@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2"); }
-@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/ibm-plex-mono-latin-600-normal.woff2") format("woff2"); }
-@font-face { font-family: "IBM Plex Sans Condensed"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/ibm-plex-sans-condensed-latin-500-normal.woff2") format("woff2"); }
-@font-face { font-family: "IBM Plex Sans Condensed"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/ibm-plex-sans-condensed-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Newsreader"; font-style: normal; font-weight: 200 800; font-display: swap; src: url("/fonts/newsreader-latin-opsz-normal.woff2") format("woff2"); }
+@font-face { font-family: "Newsreader"; font-style: italic; font-weight: 200 800; font-display: swap; src: url("/fonts/newsreader-latin-opsz-italic.woff2") format("woff2"); }
+@font-face { font-family: "Source Sans 3"; font-style: normal; font-weight: 200 900; font-display: swap; src: url("/fonts/source-sans-3-latin-wght-normal.woff2") format("woff2"); }
 
 @theme {
-  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
-  --font-cond: "IBM Plex Sans Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-sans: "Source Sans 3", system-ui, "Helvetica Neue", Arial, sans-serif;
 
-  --color-paper: #F4F1EA;
-  --color-paper-2: #ECE8DF;
-  --color-ink: #1A1916;
-  --color-ink-2: #6B675E;
-  --color-rule: #D8D3C6;
-  --color-red: #B42318;
-  --color-green: #1F6F43;
-  --color-blue: #2F4F9E;
+  --color-paper: #FFF1E5;
+  --color-paper-2: #F9E4D2;
+  --color-ink: #1F1A17;
+  --color-ink-2: #6B5F57;
+  --color-rule: #E8D2C1;
+  --color-accent: #0D5C63;
+  --color-red: #A3271D;
+  --color-ink-hover: #2B2522;
 }
 
-:root { color-scheme: light; }
-html, body, #root { min-height: 100%; }
-body { @apply bg-paper text-ink font-mono antialiased; font-size: 13px; line-height: 20px; font-feature-settings: "tnum" 1; }
-* { scrollbar-width: thin; scrollbar-color: var(--color-rule) transparent; }
-:focus-visible { outline: 1px solid var(--color-ink); outline-offset: 2px; }
-::selection { background: var(--color-paper-2); }
+@layer base {
+  :root { color-scheme: light; }
+  html, body, #root { min-height: 100%; }
+  body { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+  * { scrollbar-width: thin; scrollbar-color: var(--color-rule) transparent; }
+  :focus-visible { outline: 1px solid var(--color-ink); outline-offset: 2px; }
+  ::selection { background: var(--color-paper-2); }
+  a { color: var(--color-accent); }
+  a:hover { text-decoration: underline; }
+}
 
-/* type scale: the only six sizes in the app */
-@utility t-display { font-family: var(--font-mono); font-weight: 600; font-size: 32px; line-height: 36px; letter-spacing: -0.01em; }
-@utility t-title { font-family: var(--font-mono); font-weight: 600; text-transform: uppercase; font-size: 20px; line-height: 24px; letter-spacing: 0.12em; }
-@utility t-figure { font-family: var(--font-mono); font-weight: 600; font-size: 22px; line-height: 28px; }
-@utility t-body { font-family: var(--font-mono); font-weight: 400; font-size: 13px; line-height: 20px; }
-@utility t-label { font-family: var(--font-cond); font-weight: 600; text-transform: uppercase; color: var(--color-ink-2); font-size: 11px; line-height: 16px; letter-spacing: 0.08em; }
-@utility t-small { font-family: var(--font-mono); font-weight: 400; font-size: 11px; line-height: 16px; }
-
-a { @apply text-blue; } a:hover { text-decoration: underline; }
+/* the type scale: seven sizes, nothing else */
+@utility t-masthead { font-family: var(--font-serif); font-weight: 500; font-size: 60px; line-height: 60px; letter-spacing: -0.01em; font-variation-settings: "opsz" 72; }
+@utility t-headline { font-family: var(--font-serif); font-weight: 500; font-size: 36px; line-height: 40px; letter-spacing: -0.012em; font-variation-settings: "opsz" 48; }
+@utility t-display { font-family: var(--font-serif); font-weight: 500; font-size: 44px; line-height: 48px; letter-spacing: -0.01em; font-variation-settings: "opsz" 72; }
+@utility t-figure { font-family: var(--font-serif); font-weight: 500; font-size: 26px; line-height: 32px; font-variation-settings: "opsz" 36; }
+@utility t-deck { font-family: var(--font-serif); font-weight: 400; font-size: 17px; line-height: 26px; font-variation-settings: "opsz" 18; }
+@utility t-brief { font-family: var(--font-serif); font-weight: 600; font-size: 16px; line-height: 20px; font-variation-settings: "opsz" 16; }
+@utility t-caption { font-family: var(--font-serif); font-style: italic; font-weight: 400; font-size: 13px; line-height: 20px; font-variation-settings: "opsz" 14; }
+@utility t-body { font-family: var(--font-sans); font-weight: 400; font-size: 13px; line-height: 20px; }
+@utility t-label { font-family: var(--font-sans); font-weight: 600; font-size: 11px; line-height: 16px; text-transform: uppercase; letter-spacing: 0.12em; }
+@utility t-small { font-family: var(--font-sans); font-weight: 400; font-size: 11px; line-height: 16px; }
 
 @layer components {
-/* header tabs */
-.tab { @apply relative h-14 inline-flex items-center t-label text-ink-2 hover:text-ink; }
-.tab-active { @apply text-ink; }
-.tab-active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--color-ink); }
+  /* nav */
+  .tab { @apply t-label text-ink-2 hover:text-ink pt-[14px] pb-[11px] border-b-2 border-transparent whitespace-nowrap; }
+  .tab-active { @apply text-ink border-ink; }
 
-/* tables */
-table { border-collapse: collapse; table-layout: fixed; }
-.th { @apply t-label text-left px-3 h-8 bg-paper-2 border-b border-rule whitespace-nowrap font-semibold; }
-.td { @apply t-body px-3 h-9 border-b border-rule whitespace-nowrap align-middle overflow-hidden text-ellipsis; }
-.num { @apply text-right; }
-.row-hover:hover { background: var(--color-paper-2); }
+  /* grid column rules */
+  .col { position: relative; min-width: 0; }
+  .col + .col::before { content: ""; position: absolute; left: -14px; top: 0; bottom: 0; width: 1px; background: var(--color-rule); }
 
-/* controls */
-.btn { @apply inline-flex items-center justify-center h-8 px-4 t-label text-ink border border-ink bg-paper whitespace-nowrap hover:bg-paper-2 disabled:opacity-40 disabled:pointer-events-none; }
-.btn-pinned { @apply border-red text-red hover:bg-paper; }
-.btn-primary { @apply bg-ink text-paper hover:bg-[#2B2A26]; }
-.input { @apply w-full h-8 t-body text-ink bg-paper border border-rule px-2 rounded-none placeholder:text-ink-2 focus:border-ink focus:bg-paper-2; }
-.input:focus-visible { outline: none; }
-select.input { @apply appearance-none pr-6; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%231A1916'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; }
-input[type=range] { accent-color: var(--color-ink); }
+  /* section headers */
+  .sec { @apply flex items-baseline justify-between gap-4 border-t-2 border-ink pt-[3px] mb-3; }
+  .sec-sub { @apply border-t; }
+  .sec h2 { @apply t-label text-ink; }
+  .sec .right { @apply t-body text-ink-2 flex items-center gap-3 whitespace-nowrap; }
 
-/* stamp: flat ink, two sizes, allowed only in the ticket and the drill verdict */
-.stamp { @apply inline-block font-cond font-semibold uppercase whitespace-nowrap; letter-spacing: 0.12em; line-height: 1; border: 2px solid currentColor; border-radius: 3px; font-size: 11px; padding: 3px 6px; }
-.stamp-verdict { font-size: 18px; padding: 8px 14px; border-width: 3px; transform: rotate(-3deg); }
-.stamp-red { color: var(--color-red); } .stamp-green { color: var(--color-green); } .stamp-ink { color: var(--color-ink); } .stamp-ink-2 { color: var(--color-ink-2); }
+  /* tables */
+  table { border-collapse: collapse; table-layout: fixed; width: 100%; }
+  .th { @apply t-label text-ink-2 text-left px-2 pb-[5px] border-b border-ink whitespace-nowrap align-bottom first:pl-0 last:pr-0; }
+  .th .sort { display: inline-flex; align-items: center; cursor: pointer; user-select: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; background: none; border: 0; padding: 0; }
+  .th .sort:hover { color: var(--color-ink); }
+  .th.sorted { @apply text-ink bg-paper-2; }
+  .th .tri { display: inline-block; width: 0; height: 0; margin-left: 4px; vertical-align: middle; border-left: 3.5px solid transparent; border-right: 3.5px solid transparent; }
+  .th .tri-desc { border-top: 7px solid var(--color-ink); }
+  .th .tri-asc { border-bottom: 7px solid var(--color-ink); }
+  .td { @apply t-body px-2 h-8 border-b border-rule whitespace-nowrap align-middle overflow-hidden text-ellipsis first:pl-0 last:pr-0; }
+  .td-dense { @apply h-7; }
+  .num { @apply text-right; }
+  .row-hover:hover { background: var(--color-paper-2); }
+  .row-open { background: var(--color-paper-2); }
 
-/* tick boxes */
-.tick { @apply inline-block w-3 h-3 border border-ink shrink-0; } .tick-on { background: var(--color-ink); }
+  /* controls */
+  .btn { @apply inline-flex items-center justify-center h-8 px-4 t-label text-ink border border-ink bg-paper whitespace-nowrap hover:bg-paper-2 disabled:opacity-40 disabled:pointer-events-none; transition: background-color 80ms; }
+  .btn.btn-primary { background: var(--color-ink); color: var(--color-paper); border-color: var(--color-ink); }
+  .btn.btn-primary:hover { background: var(--color-ink-hover); }
+  .input { @apply w-full h-8 t-body text-ink bg-paper border border-rule px-2 rounded-none placeholder:text-ink-2 focus:border-ink focus:bg-paper-2; transition: background-color 80ms; }
+  .input:focus-visible { outline: none; }
+  .input:focus { outline: none; }
+  .box .input { @apply border-0 border-b border-ink px-0 bg-paper focus:bg-paper; }
+  select.input { @apply appearance-none pr-6 cursor-pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%231F1A17'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; }
+  input[type=range] { accent-color: var(--color-ink); }
 
+  /* bordered box: the inquiry box and the notice box only */
+  .box { @apply border border-ink p-4 bg-paper; }
+  .box-title { @apply t-label text-ink border-b border-rule pb-2 mb-3; }
+
+  /* tick boxes */
+  .tick { @apply inline-block w-[10px] h-[10px] border border-ink shrink-0; } .tick-on { background: var(--color-ink); }
+
+  /* key figure cells */
+  .kcell { @apply pt-[11px] pb-3 border-b border-rule last:border-b-0 min-w-0; }
 }
 
 /* the two animations */
-@keyframes stamp-in { from { opacity: 0; transform: scale(1.3); } to { opacity: 1; transform: scale(1); } }
-@keyframes stamp-in-verdict { from { opacity: 0; transform: rotate(-3deg) scale(1.3); } to { opacity: 1; transform: rotate(-3deg) scale(1); } }
-.stamp-in { animation: stamp-in 220ms cubic-bezier(.2,.8,.2,1) both; }
-.stamp-verdict.stamp-in { animation-name: stamp-in-verdict; }
+@keyframes ink-flash { from { opacity: 1; } to { opacity: 0; } }
+.ink-flash { position: relative; }
+.ink-flash::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--color-accent); pointer-events: none; animation: ink-flash 600ms ease-out 1 both; will-change: opacity; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 .fade-in { animation: fade-in 160ms ease-out both; }

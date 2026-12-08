@@ -54,3 +54,10 @@ export type Scrub = { block: number | null; set: (b: number | null) => void }
 export const ScrubContext = createContext<Scrub>({ block: null, set: () => {} })
 export const useScrub = () => useContext(ScrubContext)
 export const blockParam = (b: number | null) => (b == null ? '' : `?block=${b}`)
+
+/** Media query hook for the one responsive breakpoint (five feed columns from 1366px). */
+export function useWide(query = '(min-width: 1366px)') {
+  const [m, set] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches)
+  useEffect(() => { const mq = window.matchMedia(query); const f = () => set(mq.matches); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f) }, [query])
+  return m
+}

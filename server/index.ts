@@ -4,11 +4,11 @@ import { streamSSE } from 'hono/streaming'
 import { serve } from '@hono/node-server'
 import { isAddress, isHex, type Address, type Hex } from 'viem'
 import { config } from './config.js'
-import { startHeads, startFinalityTags, onHead, latestHead, finalityTags, blockAtTime, rpc, hexBlock, setBlockAtPersistence, endpointHealth } from './rpc/client.js'
+import { startHeads, startFinalityTags, onHead, latestHead, finalityTags, blockAtTime, rpc, hexBlock, getBlock, setBlockAtPersistence, endpointHealth } from './rpc/client.js'
 import { meta } from './store/db.js'
 import { startRegistry, allTokens, tokenBySymbol, tokenByAddress, hasStockTokenApi, registryUpdatedAt } from './stock/registry.js'
 import { getStockTokenBalances, getOracleHealth, getTransactionFinality, getCorporateActions } from './stock/api.js'
-import { startFlight, inFlight, recent, transfersForTx, volume, priceCount, series } from './modules/flight.js'
+import { startFlight, inFlight, recent, transfersForTx, volume, priceCount, series, earliestTs } from './modules/flight.js'
 import { drill, listProtocols, scenarios, drillHistory } from './modules/drill.js'
 import { walletEvents } from './modules/events.js'
 import { walletTransfers, explorerApiAvailable } from './modules/explorer.js'
@@ -29,18 +29,33 @@ app.get('/api/status', (c) => c.json({
 app.get('/api/tokens', (c) => c.json(allTokens().map((t) => ({ ...t, multiplier: t.multiplier.toString() }))))
 
 app.get('/api/desk', async (c) => {
-  const tag = blockTagParam(c.req.query('block'))
-  const [oh, actions] = await Promise.all([getOracleHealth(tag), getCorporateActions({ limit: 50 })])
-  const fl = inFlight(60)
-  const head = latestHead(); const tags = finalityTags()
-  return c.json({
-    head, finality: tags, oracle: oh, inFlight: { valueUsd: fl.valueUsd, count: fl.count, lagBlocks: fl.lagBlocks, rows: fl.rows },
-    actions: actions.actions, volume: volume(3600), tokens: allTokens().length,
-  })
+  const q = c.req.query('block'); const n = q && /^\d+$/.test(q) ? Number(q) : null
+  const tag = blockTagParam(q)
+  if (n == null) {
+    const [oh, actions] = await Promise.all([getOracleHealth(tag), getCorporateActions({ limit: 500 })])
+    const fl = inFlight(60)
+    return c.json({ head: latestHead(), finality: finalityTags(), oracle: oh, inFlight: fl, actions: actions.actions.slice(0, 50), actionsTotal: actions.actions.length, volume: volume(3600), tokens: allTokens().length, historic: false })
+  }
+  // a past edition: head, tags, in-flight window, volume and actions all read relative to that block
+  const [oh, actions, raw] = await Promise.all([getOracleHealth(tag), getCorporateActions({ limit: 500 }), getBlock(hexBlock(n))])
+  const head = { number: n, hash: raw.hash, timestamp: Number(raw.timestamp) }
+  const tags = finalityTags()
+  const finality = tags ? { latest: n, safe: Math.min(tags.safe, n), finalized: Math.min(tags.finalized, n), at: tags.at } : null
+  const fl = inFlight(60, n)
+  const first = earliestTs(); const volumeAvailable = first != null && head.timestamp - 3600 >= first
+  const past = actions.actions.filter((a) => a.effectiveAt <= head.timestamp)
+  return c.json({ head, finality, oracle: oh, inFlight: fl, actions: past.slice(0, 50), actionsTotal: past.length, volume: volumeAvailable ? volume(3600, head.timestamp) : [], volumeAvailable, tokens: allTokens().length, historic: true })
 })
 
 app.get('/api/flight', (c) => c.json(inFlight(Number(c.req.query('limit') ?? 200))))
-app.get('/api/series', (c) => c.json(series(Number(c.req.query('minutes') ?? 60))))
+app.get('/api/series', async (c) => {
+  const q = c.req.query('block'); const n = q && /^\d+$/.test(q) ? Number(q) : null
+  const minutes = Number(c.req.query('minutes') ?? 60)
+  if (n == null) return c.json(series(minutes))
+  const raw = await getBlock(hexBlock(n)); const end = Number(raw.timestamp); const first = earliestTs()
+  if (first == null || end - minutes * 60 < first) return c.json({ available: false, points: [] })
+  return c.json({ available: true, points: series(minutes, end) })
+})
 app.get('/api/flight/recent', (c) => c.json(recent(Number(c.req.query('limit') ?? 100))))
 app.get('/api/tx/:hash', async (c) => {
   const h = c.req.param('hash') as Hex
@@ -65,6 +80,14 @@ app.get('/api/block-at', async (c) => {
   return c.json({ block: await blockAtTime(t) })
 })
 
+const blockCache = new Map<number, { number: number; hash: string; timestamp: number }>()
+app.get('/api/block/:number', async (c) => {
+  const n = Number(c.req.param('number')); if (!Number.isInteger(n) || n < 0) return bad(c, 'block number required')
+  let b = blockCache.get(n)
+  if (!b) { const raw = await getBlock(hexBlock(n)); b = { number: n, hash: raw.hash, timestamp: Number(raw.timestamp) }; blockCache.set(n, b) }
+  return c.json(b)
+})
+
 app.get('/api/drill/protocols', async (c) => c.json(await listProtocols()))
 app.get('/api/drill/scenarios', (c) => c.json(scenarios))
 app.get('/api/drill/history', (c) => c.json(drillHistory()))
@@ -76,7 +99,7 @@ app.post('/api/drill', async (c) => {
 
 // Quicknode Streams delivery: logs filtered by scripts/streams-filter.js, posted here
 app.post('/webhooks/streams', async (c) => {
-  if (config.streamsSecret && c.req.header('x-nottingham-secret') !== config.streamsSecret) return bad(c, 'bad secret', 401)
+  if (config.streamsSecret && c.req.header('x-pinksheet-secret') !== config.streamsSecret) return bad(c, 'bad secret', 401)
   const body = await c.req.json().catch(() => null)
   const payload = body?.data ?? body
   const items: any[] = Array.isArray(payload) ? payload : [payload]
@@ -98,7 +121,7 @@ app.get('/api/stream', (c) => streamSSE(c, async (stream) => {
 }))
 
 async function main() {
-  console.log(`nottingham server: rpc=${config.usingDemoRpc ? 'docs-demo' : 'configured endpoint'} wss=${config.wss ? 'yes' : 'no'}`)
+  console.log(`pink sheet server: rpc=${config.usingDemoRpc ? 'docs-demo' : 'configured endpoint'} wss=${config.wss ? 'yes' : 'no'}`)
   setBlockAtPersistence({ get: (t) => { const v = meta.get(`blockAt:${t}`); return v ? Number(v) : undefined }, set: (t, b) => meta.set(`blockAt:${t}`, String(b)) })
   await startRegistry()
   startHeads(); startFinalityTags(); startFlight(); startMorphoIndex()
