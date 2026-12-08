@@ -31,10 +31,22 @@ export const domains: Record<string, string> = {
 }
 
 /** Tokens whose ticker-keyed mark is wrong or missing: skip that source and go straight to the company site. */
-export const skipTicker = new Set<string>(['SPCX', 'BMNR', 'FIG', 'CRCL', 'NAVN', 'TTEQ', 'XNDU', 'WYFI', 'PENG', 'SKHY', 'TE', 'P', 'PR', 'FLY', 'CBRS', 'MOD', 'BULL', 'GLXY', 'USAR', 'SNDK', 'CRWV', 'NBIS', 'OKLO', 'TSEM', 'SCHD', 'DJT', 'LHX', 'POET', 'NVTS', 'WDC', 'GLD', 'AXTI', 'TSM', 'F'])
+export const skipTicker = new Set<string>([
+  // ticker-keyed mark is wrong or missing
+  'SPCX', 'BMNR', 'FIG', 'CRCL', 'NAVN', 'TTEQ', 'XNDU', 'WYFI', 'PENG', 'SKHY', 'TE', 'PR', 'FLY', 'CBRS', 'MOD', 'BULL', 'GLXY', 'USAR', 'SNDK', 'CRWV', 'NBIS',
+  'OKLO', 'TSEM', 'SCHD', 'DJT', 'LHX', 'POET', 'NVTS', 'WDC', 'GLD', 'AXTI', 'TSM', 'F',
+  // ticker-keyed mark is a pre-rebrand logo (Dec 2025 sweep): IREN (Iris Energy), JNJ (2023), MU (2022), NOW (2024), ON (onsemi 2021), PFE (2021 helix), RUN (2024), UNH (2024), COHR (2022), NNE
+  'IREN', 'JNJ', 'MU', 'NOW', 'ON', 'PFE', 'RUN', 'UNH', 'COHR', 'NNE',
+  // ticker-keyed mark is a wordmark; the company site carries a square brand mark that reads at 16px
+  'AAOI', 'AVAV', 'CLS', 'FLNC', 'HPE', 'JBL', 'LITE', 'LRCX', 'MPWR', 'QBTS', 'QUBT', 'RCAT', 'RGTI', 'SATS', 'VSAT', 'VST', 'ZM',
+])
 
 /** Direct image URLs for marks that neither source gets right. `keep` skips background keying for a mark that is
  *  already a clean transparent silhouette but fills its own canvas edge to edge. */
 export const urls: Record<string, { url: string; keep?: boolean }> = {
   MSFT: { url: 'https://upload.wikimedia.org/wikipedia/commons/4/44/Microsoft_logo.svg', keep: true },
+  MSTR: { url: 'https://icons.duckduckgo.com/ip3/strategy.com.ico' }, // Strategy (2025 rebrand): FMP still serves the MicroStrategy badge
+  SOXX: { url: 'https://financialmodelingprep.com/image-stock/EWT.png' }, // the iShares wordmark, as for the other iShares funds
+  TSM: { url: 'https://commons.wikimedia.org/wiki/Special:FilePath/Tsmc-text.svg' }, // both favicon services serve a blurry 16px tsmc
+  SMCI: { url: 'https://commons.wikimedia.org/wiki/Special:FilePath/Super%20Micro%20Computer%20Logo.svg' }, // favicon is 16px and muddy
 }
