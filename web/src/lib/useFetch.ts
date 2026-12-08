@@ -7,13 +7,14 @@ export function useFetch<T>(path: string | null, every = 0, deps: unknown[] = []
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(!!path)
   const [gen, setGen] = useState(0)
-  const alive = useRef(true)
+  const alive = useRef(true); const last = useRef<string | null>(null)
   useEffect(() => {
-    alive.current = true
+    alive.current = true; last.current = null
     if (!path) { setData(null); setLoading(false); return }
     let t: ReturnType<typeof setTimeout>
     const run = async () => {
-      try { const d = await api<T>(path); if (alive.current) { setData(d); setError(null) } }
+      // a poll that returns the same payload must not re-render anything
+      try { const d = await api<T>(path); const j = JSON.stringify(d); if (alive.current && j !== last.current) { last.current = j; setData(d); setError(null) } else if (alive.current) setError(null) }
       catch (e) { if (alive.current) setError((e as Error).message) }
       finally { if (alive.current) setLoading(false); if (every && alive.current) t = setTimeout(run, every) }
     }

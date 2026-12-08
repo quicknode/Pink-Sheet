@@ -1,4 +1,4 @@
-import { createPublicClient, http, defineChain, type Hex, type Address } from 'viem'
+import { createPublicClient, http, defineChain, parseAbi, encodeFunctionData, decodeFunctionResult, type Hex, type Address } from 'viem'
 import WebSocket from 'ws'
 import { config } from '../config.js'
 
@@ -198,3 +198,16 @@ async function blockAtTimeUncached(t: number): Promise<number> {
 }
 
 export type { Address, Hex }
+
+/** One Multicall3 aggregate3 read at a block tag (works at archive heights on eth_call, cheaper than eth_simulateV1 for many reads). */
+const multicallAbi = parseAbi(['function aggregate3((address target, bool allowFailure, bytes callData)[] calls) view returns ((bool success, bytes returnData)[] returnData)'])
+export async function multicallAt(calls: { to: Address; data: Hex }[], tag: BlockTag, chunk = 48): Promise<{ success: boolean; returnData: Hex }[]> {
+  if (!calls.length) return []
+  const groups: typeof calls[] = []; for (let i = 0; i < calls.length; i += chunk) groups.push(calls.slice(i, i + chunk))
+  const parts = await Promise.all(groups.map(async (g) => {
+    const data = encodeFunctionData({ abi: multicallAbi, functionName: 'aggregate3', args: [g.map((c) => ({ target: c.to, allowFailure: true, callData: c.data }))] })
+    const out = await rpc<Hex>('eth_call', [{ to: config.multicall3, data }, tag])
+    return decodeFunctionResult({ abi: multicallAbi, functionName: 'aggregate3', data: out }) as { success: boolean; returnData: Hex }[]
+  }))
+  return parts.flat()
+}

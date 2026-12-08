@@ -59,14 +59,15 @@ export const LiveValue = memo(function LiveValue({ children, className = '' }: {
 })
 
 /** Column widths, shared by every table. */
-export const W = { symbol: 168, sym: 96, shares: 104, usd: 104, addr: 128, block: 112, age: 64, stage: 88, ticks: 88, type: 160, when: 176, mult: 112, pct: 96, count: 88, liq: 120, time: 88, cpty: 112, drcr: 56, action: 56, bar: 72, val: 76, price: 68, ageShort: 44, feedStatus: 52, wide: 144, status: 176, market: 112, lltv: 64, oracle: 88 }
+export const W = { symbol: 168, sym: 96, shares: 104, usd: 104, addr: 128, block: 112, age: 64, stage: 88, ticks: 88, type: 160, when: 176, mult: 112, pct: 96, count: 88, liq: 120, time: 88, cpty: 112, drcr: 56, action: 56, bar: 72, val: 76, price: 68, ageShort: 44, feedStatus: 64, wide: 144, status: 176, market: 112, lltv: 64, oracle: 88, last: 88 }
 export const Cols = ({ widths }: { widths: (number | undefined)[] }) => <colgroup>{widths.map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}</colgroup>
 
 /** Client-side sort: click cycles desc, asc, default. */
 export type Dir = 'desc' | 'asc' | null
-export function useSort<T>(rows: T[], keys: Record<string, (r: T) => number | string | null | undefined>) {
-  const [key, setKey] = useState<string | null>(null); const [dir, setDir] = useState<Dir>(null)
-  const onSort = (k: string) => { if (key !== k) { setKey(k); setDir('desc') } else if (dir === 'desc') { setDir('asc') } else { setKey(null); setDir(null) } }
+export function useSort<T>(rows: T[], keys: Record<string, (r: T) => number | string | null | undefined>, init?: { key: string; dir: Dir }) {
+  const [key, setKey] = useState<string | null>(init?.key ?? null); const [dir, setDir] = useState<Dir>(init?.dir ?? null)
+  // click cycles desc, asc, then the default: no sort, or the initial sort when one was given (an index has no natural order)
+  const onSort = (k: string) => { if (key !== k) { setKey(k); setDir('desc') } else if (dir === 'desc') { setDir('asc') } else { setKey(init?.key ?? null); setDir(init?.dir ?? null) } }
   const sorted = useMemo(() => {
     if (!key || !dir) return rows
     const f = keys[key]; const m = dir === 'desc' ? -1 : 1
@@ -164,4 +165,11 @@ export const LineChart = ({ points, h = 230, format = (v: number) => num(v, 0), 
       </div>
     </div>
   )
+}
+
+/** Copy-to-clipboard glyph that reads "Copied" for 1.2 s. */
+export function Copy({ text, className = '' }: { text: string; className?: string }) {
+  const [done, setDone] = useState(false)
+  const go = () => { navigator.clipboard?.writeText(text).catch(() => {}); setDone(true); setTimeout(() => setDone(false), 1200) }
+  return <button type="button" className={`link inline-block w-[44px] text-left align-baseline ${className}`} onClick={go} title="Copy">{done ? <span className="t-small">Copied</span> : <span className="text-[12px] leading-none">⧉</span>}</button>
 }

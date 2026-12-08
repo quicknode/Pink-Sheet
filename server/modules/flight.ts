@@ -128,7 +128,7 @@ export function stageFor(block: number): FlightRow['stage'] {
 
 /** Transfers not yet finalized, newest first. */
 export type StageCount = { stage: FlightRow['stage']; count: number; usd: number }
-export function inFlight(limit = 200, upTo?: number): { rows: FlightRow[]; valueUsd: number; count: number; lagBlocks: number; byStage: StageCount[]; available: boolean; window: { from: number; to: number } } {
+export function inFlight(limit = 200, upTo?: number, token?: string): { rows: FlightRow[]; valueUsd: number; sharesTotal: number; count: number; lagBlocks: number; byStage: StageCount[]; available: boolean; window: { from: number; to: number } } {
   const t = finalityTags(); const head = latestHead()
   const lag = head && t ? head.number - t.finalized : 0
   // live: everything past the finalized tag. historic: the same-sized window ending at `upTo` (the lag at that time is not recorded).
@@ -136,12 +136,14 @@ export function inFlight(limit = 200, upTo?: number): { rows: FlightRow[]; value
   const since = upTo != null ? upTo - lag : (t ? t.finalized : (head ? head.number - 20_000 : 0))
   const earliest = (db.prepare('select min(block) as b from transfers').get() as any)?.b as number | null
   const available = upTo == null || (earliest != null && since >= earliest)
-  const all = available ? (db.prepare('select * from transfers where block > ? and block <= ? order by block desc, logIndex desc').all(since, to) as any[]) : []
+  const all = !available ? [] : token
+    ? (db.prepare('select * from transfers where block > ? and block <= ? and lower(token) = ? order by block desc, logIndex desc').all(since, to, token.toLowerCase()) as any[])
+    : (db.prepare('select * from transfers where block > ? and block <= ? order by block desc, logIndex desc').all(since, to) as any[])
   const now = Math.floor(Date.now() / 1000)
   const rows = all.slice(0, limit).map((r) => toRow(r, now))
   const byStage: StageCount[] = (['SOFT', 'POSTED', 'SAFE', 'FINALIZED'] as const).map((stage) => ({ stage, count: 0, usd: 0 }))
   for (const r of all) { const st = byStage.find((b) => b.stage === stageFor(r.block))!; st.count++; st.usd += r.usd ?? 0 }
-  return { rows, valueUsd: all.reduce((s, r) => s + (r.usd ?? 0), 0), count: all.length, lagBlocks: lag, byStage, available, window: { from: since, to } }
+  return { rows, valueUsd: all.reduce((s, r) => s + (r.usd ?? 0), 0), sharesTotal: all.reduce((s, r) => s + (r.shares ?? 0), 0), count: all.length, lagBlocks: lag, byStage, available, window: { from: since, to } }
 }
 export function recent(limit = 100): FlightRow[] {
   const now = Math.floor(Date.now() / 1000)
@@ -159,19 +161,23 @@ function toRow(r: any, now: number): FlightRow {
   return { txHash: r.txHash, logIndex: r.logIndex, block: r.block, ts: r.ts, token: r.token, symbol: r.symbol, from: r.fromAddr, to: r.toAddr, raw: r.raw, shares: r.shares, usd: r.usd, stage: stageFor(r.block), ageSeconds: now - r.ts }
 }
 /** Volume per symbol over the last N seconds. */
-export function volume(seconds = 3600, endTs?: number): { symbol: string; count: number; shares: number; usd: number }[] {
+export function volume(seconds = 3600, endTs?: number, token?: string): { symbol: string; count: number; shares: number; usd: number }[] {
   const end = endTs ?? Math.floor(Date.now() / 1000); const since = end - seconds
+  if (token) return db.prepare('select symbol, count(*) as count, sum(shares) as shares, sum(coalesce(usd,0)) as usd from transfers where ts > ? and ts <= ? and lower(token) = ? group by symbol').all(since, end, token.toLowerCase()) as any[]
   return db.prepare('select symbol, count(*) as count, sum(shares) as shares, sum(coalesce(usd,0)) as usd from transfers where ts > ? and ts <= ? group by symbol order by usd desc').all(since, end) as any[]
 }
 /** Earliest transfer timestamp the collector holds; historic reads before it are not available. */
 export function earliestTs(): number | null { return (db.prepare('select min(ts) as t from transfers').get() as any)?.t ?? null }
 
 /** Per-minute transfer count and USD for the last N minutes (for charts). */
-export function series(minutes = 60, endTs?: number): { t: number; count: number; usd: number }[] {
+export function series(minutes = 60, endTs?: number, token?: string): { t: number; count: number; usd: number; shares: number }[] {
   const now = endTs ?? Math.floor(Date.now() / 1000); const start = now - minutes * 60
-  const rows = db.prepare('select (ts / 60) * 60 as m, count(*) as count, sum(coalesce(usd, 0)) as usd from transfers where ts > ? and ts <= ? group by m order by m').all(start, now) as any[]
+  type Row = { m: number; count: number; usd: number; shares: number }
+  const rows = token
+    ? (db.prepare('select (ts / 60) * 60 as m, count(*) as count, sum(coalesce(usd, 0)) as usd, sum(coalesce(shares, 0)) as shares from transfers where ts > ? and ts <= ? and lower(token) = ? group by m order by m').all(start, now, token.toLowerCase()) as Row[])
+    : (db.prepare('select (ts / 60) * 60 as m, count(*) as count, sum(coalesce(usd, 0)) as usd, sum(coalesce(shares, 0)) as shares from transfers where ts > ? and ts <= ? group by m order by m').all(start, now) as Row[])
   const by = new Map(rows.map((r) => [r.m, r]))
-  const out: { t: number; count: number; usd: number }[] = []
-  for (let m = Math.floor(start / 60) * 60 + 60; m <= Math.floor(now / 60) * 60; m += 60) { const r = by.get(m); out.push({ t: m, count: r?.count ?? 0, usd: r?.usd ?? 0 }) }
+  const out: { t: number; count: number; usd: number; shares: number }[] = []
+  for (let m = Math.floor(start / 60) * 60 + 60; m <= Math.floor(now / 60) * 60; m += 60) { const r = by.get(m); out.push({ t: m, count: r?.count ?? 0, usd: r?.usd ?? 0, shares: r?.shares ?? 0 }) }
   return out
 }

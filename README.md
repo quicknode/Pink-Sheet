@@ -14,6 +14,7 @@ Pink sheets were the paper that over-the-counter stock quotes used to be printed
 - If a split, a dividend, a price shock or a stale feed hit a token right now, which Morpho Blue borrowers would be liquidated, and which oracles would get it wrong?
 - What does a wallet hold at a block, what did it earn from dividends, and can someone else recompute the statement?
 - Is each token's Chainlink feed live, closed for the session, or stale?
+- What is one token's whole picture: price, multiplier, flow, settlement, actions, and the Morpho markets built on it?
 
 ## Running it
 
@@ -61,12 +62,14 @@ The UI (`web/`) is Vite, React and Tailwind. It is set like a newspaper: Newsrea
 | `GET /api/status` | Chain, endpoint capabilities, head, finality tags, token count |
 | `GET /api/tokens` | The stock token registry: addresses, names, multipliers, feeds, trading capabilities |
 | `GET /api/desk?block=` | The front page: head, tags, oracle health, value in flight, last-hour volume, corporate actions. With `block`, the same read at that block where the data allows it |
-| `GET /api/series?minutes=&block=` | Per-minute transfer flow for the chart |
+| `GET /api/series?minutes=&symbol=&block=` | Per-minute transfer flow for the chart, chain-wide or for one token |
 | `GET /api/flight?limit=` | Every transfer in flight with its stage, plus counts and USD by stage |
 | `GET /api/tx/:hash` | The settlement ticket for one transaction: receipt, finality stage, batch, L1 confirmations, estimates, transfers |
 | `GET /api/oracle?block=` | Chainlink feed status per token, session, mint window, sequencer |
 | `GET /api/actions?limit=` | Corporate actions, past and scheduled |
 | `GET /api/wallet/:addr?block=` | Positions, dividends and splits received, transfer history |
+| `GET /api/token/:symbol?block=` | One token's tear sheet: registry entry, feed, in-flight share, actions, Morpho markets and debt |
+| `GET /api/listings?block=` | Every token with price, feed status, multiplier, pending action, last-hour volume and Morpho debt |
 | `GET /api/drill/protocols`, `/scenarios`, `/history` | Morpho markets by token, the five scenarios, past findings |
 | `POST /api/drill` | Run a scenario against live mainnet state through `eth_simulateV1` |
 | `GET /api/block/:number`, `/api/block-at?t=` | Block timestamps and the first block at a time, for editions |
@@ -138,6 +141,14 @@ The stress test. Pick a token from the ones used as Morpho collateral, pick a sc
 
 A statement of account for any address. Positions in shares, raw units, multiplier, price and value at the block, every dividend and split received with the shares it added, the transfer history with each transfer's stage, and a printable statement where every number carries the block it was read at, so anyone with an archive node can recompute it.
 
+### Listings
+
+Every token on the chain in one sortable closing-prices table: mark, symbol, name, last price, feed age and status, multiplier, pending action, last-hour transfers and volume, and the Morpho debt borrowed against it. A filter box matches symbol or name. Click a row for the tear sheet.
+
+### Tear sheets
+
+Every ticker in the paper is a link to its tear sheet at `/token/SYMBOL`: the company header with contract and feed addresses, a headline written from the token's state, key figures, its own flow chart, its transfers in flight with inline tickets, its corporate actions, the Morpho markets using it as collateral with a link into the drill, and the contract block. Tokens without a feed are counted in shares and say so.
+
 ### Past editions
 
 ![Edition](docs/screenshots/edition.png)
@@ -163,11 +174,12 @@ server/
     events.ts       dividends and splits received by a wallet
     explorer.ts     Explorer API transfer history
     logos.ts        company mark resolver
+    listings.ts     tear sheet and listings reads
   store/db.ts       SQLite tables
 web/src/
   App.tsx           masthead, dateline, section nav
-  pages/            Desk, Flight, Events, Drill, Wallet
-  components/       Edition control, token marks, shared figures and tables
+  pages/            Desk, Flight, Events, Drill, Wallet, Listings, Token
+  components/       Edition control, token marks, ledger and ticket, flow chart, shared figures
   lib/              API types, formatting, live contexts
 scripts/            Streams filter and stream creation
 docs/screenshots/

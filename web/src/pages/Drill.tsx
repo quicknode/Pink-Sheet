@@ -5,7 +5,7 @@ import { post } from '../lib/api'
 import { useScrub } from '../lib/live'
 import type { Protocols, Scenario, DrillResult, DrillHistoryRow } from '../lib/api'
 import { Sec, PullFigures, LiveOnly, Empty, Cols, W, Th, F } from '../components/ui'
-import TokenMark from '../components/TokenMark'
+import TokenMark, { TickerLink } from '../components/TokenMark'
 import { usd, num, pct, short, shares, blockNum, dtFull, timeOnly, DASH } from '../lib/format'
 
 const GRID = 20
@@ -45,7 +45,7 @@ export default function Drill() {
     <div className="flex flex-col gap-12">
       <PullFigures items={[
         { hero: true, label: 'Collateral on Morpho', value: usd(totalBorrow, { compact: true }), note: protocols ? `Borrowed against ${protocols.bySymbol.length} tokens in ${protocols.markets.length} markets${protocols.index?.backfilling ? ' · index still backfilling' : ''}` : 'Loading…' },
-        { label: 'Subject', value: symbol ? <span className="inline-flex items-center gap-2 align-middle"><TokenMark symbol={symbol} size={20} eager />{symbol}</span> : DASH, note: exposure ? `${usd(exposure.borrowUsd, { compact: true })} borrowed across ${exposure.markets} markets` : 'No open borrows' },
+        { label: 'Subject', value: symbol ? <span className="inline-flex items-center gap-2 align-middle"><TokenMark symbol={symbol} size={20} eager /><TickerLink plain symbol={symbol} /></span> : DASH, note: exposure ? `${usd(exposure.borrowUsd, { compact: true })} borrowed across ${exposure.markets} markets` : 'No open borrows' },
         { label: 'Scenario', value: sc?.name ?? DASH, note: sc?.param ? `${sc.param.name} = ${param ?? sc.param.default}` : '' },
         { label: 'Last finding', value: last ? num(last.n, 0) : DASH, red: !!last && last.n > 0, note: last?.note ?? 'None yet' },
       ]} />
@@ -58,11 +58,12 @@ export default function Drill() {
               <div><div className="t-label text-ink-2 mb-2">Stock token</div>
                 <div className="grid grid-cols-5 gap-1">
                   {gridShown.map((b, i) => { const on = symbol === b.symbol; return (
-                    <button key={b.symbol} onClick={() => setSymbol(b.symbol)} className={`h-16 flex flex-col items-center justify-center gap-[2px] border ${on ? 'bg-paper-2 border-ink' : 'border-transparent hover:bg-paper-2'}`} title={`${usd(b.borrowUsd, { compact: true })} borrowed · ${b.markets} markets`}>
+                    <div key={b.symbol} role="button" tabIndex={0} onClick={() => setSymbol(b.symbol)} onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSymbol(b.symbol) } }} className={`tile h-[76px] flex flex-col items-center justify-center gap-[1px] border cursor-pointer ${on ? 'tile-on bg-paper-2 border-ink' : 'border-transparent hover:bg-paper-2'}`} title={`${usd(b.borrowUsd, { compact: true })} borrowed · ${b.markets} markets`}>
                       <TokenMark symbol={b.symbol} size={20} eager={i < 20} />
-                      <span className="t-label text-ink">{b.symbol}</span>
+                      <span className="t-label text-ink mt-[1px]">{b.symbol}</span>
                       <span className="t-small text-ink-2">{usd(b.borrowUsd, { compact: true })}</span>
-                    </button>) })}
+                      <TickerLink plain symbol={b.symbol} className="tile-link t-small !text-accent" tabIndex={on ? 0 : -1}>Tear sheet</TickerLink>
+                    </div>) })}
                 </div>
                 {grid.length > gridShown.length && <button className="t-label text-ink w-full h-8 hover:bg-paper-2 mt-1" onClick={() => setAllTokens(true)}>Show all {grid.length}</button>}
                 {allTokens && grid.length > GRID && <button className="t-label text-ink w-full h-8 hover:bg-paper-2 mt-1" onClick={() => setAllTokens(false)}>Show fewer</button>}
@@ -99,7 +100,7 @@ export default function Drill() {
             {!history?.length ? <Empty>No findings yet.</Empty> : (
               <table><Cols widths={[W.time, W.sym, undefined, W.count, W.count, W.liq, W.count, W.block]} /><thead><tr><Th>When</Th><Th>Token</Th><Th>Scenario</Th><Th num>Markets</Th><Th num>Borrowers</Th><Th num>Liquidatable</Th><Th num>At risk</Th><Th num>Block</Th></tr></thead>
                 <tbody>{history.slice(0, 8).map((h) => (
-                  <tr key={h.id} className="row-hover"><td className="td text-ink-2">{timeOnly(h.createdAt / 1000)} ET</td><td className="td"><span className="inline-flex items-center gap-[6px]"><TokenMark symbol={h.target} eager /><span className="font-bold tracking-[0.02em]">{h.target}</span></span></td><td className="td">{scName(h.scenario)}</td><td className="td num">{h.summary.marketsTested}</td><td className="td num">{h.summary.borrowersTested}</td><td className={`td num ${h.summary.newlyLiquidatable ? 'text-red' : ''}`}>{h.summary.newlyLiquidatable}</td><td className="td num">{usd(h.summary.debtAtRiskUsd, { compact: true })}</td><td className="td num text-ink-2">{blockNum(h.block)}</td></tr>))}</tbody></table>
+                  <tr key={h.id} className="row-hover"><td className="td text-ink-2">{timeOnly(h.createdAt / 1000)} ET</td><td className="td"><span className="inline-flex items-center gap-[6px]"><TokenMark symbol={h.target} eager /><TickerLink symbol={h.target} /></span></td><td className="td">{scName(h.scenario)}</td><td className="td num">{h.summary.marketsTested}</td><td className="td num">{h.summary.borrowersTested}</td><td className={`td num ${h.summary.newlyLiquidatable ? 'text-red' : ''}`}>{h.summary.newlyLiquidatable}</td><td className="td num">{usd(h.summary.debtAtRiskUsd, { compact: true })}</td><td className="td num text-ink-2">{blockNum(h.block)}</td></tr>))}</tbody></table>
             )}
           </Sec>
         </div>
@@ -118,7 +119,7 @@ const Result = memo(function Result({ r, scenarioName }: { r: DrillResult; scena
   return (
     <div>
       <h1 className={`t-headline ${bad ? 'text-red' : 'text-ink'}`}>{bad ? 'At risk' : 'Holds'}</h1>
-      <p className="t-deck text-ink-2 max-w-[62ch] mt-3">A {scenarioName.toLowerCase()} of <F>{r.symbol}</F> at ratio <F>{r.param}</F> leaves <F>{num(above, 0)} of {num(r.summary.borrowersTested, 0)}</F> borrowers above water across {num(r.summary.marketsTested, 0)} markets. {unaware} {unaware === 1 ? 'oracle misprices' : 'oracles misprice'} by the ratio, {halted} {halted === 1 ? 'freezes' : 'freeze'}, {adjust} {adjust === 1 ? 'adjusts' : 'adjust'}.{bad && <> <F>{usd(r.summary.debtAtRiskUsd, { compact: true })}</F> of debt is newly liquidatable.</>}</p>
+      <p className="t-deck text-ink-2 max-w-[62ch] mt-3">A {scenarioName.toLowerCase()} of <F><TickerLink plain symbol={r.symbol} /></F> at ratio <F>{r.param}</F> leaves <F>{num(above, 0)} of {num(r.summary.borrowersTested, 0)}</F> borrowers above water across {num(r.summary.marketsTested, 0)} markets. {unaware} {unaware === 1 ? 'oracle misprices' : 'oracles misprice'} by the ratio, {halted} {halted === 1 ? 'freezes' : 'freeze'}, {adjust} {adjust === 1 ? 'adjusts' : 'adjust'}.{bad && <> <F>{usd(r.summary.debtAtRiskUsd, { compact: true })}</F> of debt is newly liquidatable.</>}</p>
       <PullFigures className="mt-[22px] mb-6" items={[
         { label: 'Markets', value: num(r.summary.marketsTested, 0) },
         { label: 'Misprice', value: `${unaware} of ${r.markets.length}`, red: unaware > 0 },

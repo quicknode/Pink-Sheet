@@ -10,14 +10,16 @@ export const fixed = (v: number | null | undefined, digits = 2) => v == null || 
 /** Headline money: "$4.5 million", "$789k", "$502.55" */
 export const usdWords = (v: number | null | undefined) => {
   if (v == null || Number.isNaN(v)) return DASH
-  if (Math.abs(v) >= 1e9) return `$${(v / 1e9).toFixed(1)} billion`
-  if (Math.abs(v) >= 1e6) return `$${(v / 1e6).toFixed(1)} million`
+  if (Math.abs(v) >= 1e9) return `$${(v / 1e9).toFixed(1).replace(/\.0$/, '')} billion`
+  if (Math.abs(v) >= 1e6) return `$${(v / 1e6).toFixed(1).replace(/\.0$/, '')} million`
   return usd(v, { compact: true })
 }
 export const num = (v: number | null | undefined, digits = 2) => v == null || Number.isNaN(v) ? DASH : new Intl.NumberFormat('en-US', { maximumFractionDigits: digits }).format(v)
 /** Share counts: four fixed decimals; six when the count is under 0.0001 but not zero. */
 export const shares = (v: number | null | undefined) => v == null ? DASH : v !== 0 && Math.abs(v) < 0.0001 ? fixed(v, 6) : fixed(v, 4)
-export const pct = (v: number | null | undefined, digits = 1) => v == null || !Number.isFinite(v) ? DASH : `${v > 0 ? '+' : ''}${v.toFixed(digits)}%`
+export const pct = (v: number | null | undefined, digits = 1, signed = true) => v == null || !Number.isFinite(v) ? DASH : `${signed && v > 0 ? '+' : ''}${v.toFixed(digits)}%`
+/** Compact USD, or an en dash under a cent (dust and zero read the same). */
+export const usdOrDash = (v: number | null | undefined) => v == null || Math.abs(v) < 0.01 ? DASH : usd(v, { compact: true })
 export const short = (a: string, n = 4) => a ? `${a.slice(0, 2 + n)}…${a.slice(-n)}` : ''
 export const ago = (s: number) => s < 60 ? `${Math.max(0, Math.floor(s))}s` : s < 3600 ? `${Math.floor(s / 60)}m ${Math.floor(s % 60)}s` : s < 86400 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m` : `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h`
 /** Countdown text: "3h 12m 08s" above an hour, "12m 08s" under, "now" at zero. */

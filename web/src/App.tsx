@@ -6,6 +6,8 @@ import Flight from './pages/Flight'
 import Events from './pages/Events'
 import Drill from './pages/Drill'
 import Wallet from './pages/Wallet'
+import Listings from './pages/Listings'
+import Token from './pages/Token'
 import Edition from './components/Edition'
 import { blockNum } from './lib/format'
 
@@ -15,6 +17,7 @@ const nav = [
   { to: '/events', label: 'Events' },
   { to: '/drill', label: 'Drill' },
   { to: '/wallet', label: 'Wallet' },
+  { to: '/listings', label: 'Listings' },
 ]
 
 export default function App() {
@@ -39,6 +42,7 @@ export default function App() {
               <div className="h-1 border-b border-ink" />
               <nav className="flex justify-center gap-[44px] border-b border-rule">
                 {nav.map((n) => <NavLink key={n.to} to={{ pathname: n.to, search }} end className={({ isActive }) => `tab ${isActive ? 'tab-active' : ''}`}>{n.label}</NavLink>)}
+                {loc.pathname.startsWith('/token/') && <span className="tab-marker" aria-current="page">Companies</span>}
               </nav>
               <main className="fade-in pt-8" key={loc.pathname}>
                 <Routes>
@@ -47,6 +51,8 @@ export default function App() {
                   <Route path="/events" element={<Events />} />
                   <Route path="/drill" element={<Drill />} />
                   <Route path="/wallet" element={<Wallet />} />
+                  <Route path="/listings" element={<Listings />} />
+                  <Route path="/token/:symbol" element={<Token />} />
                 </Routes>
               </main>
               <Footer />

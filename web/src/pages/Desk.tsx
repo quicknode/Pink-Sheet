@@ -2,10 +2,12 @@ import { memo, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useFetch } from '../lib/useFetch'
 import { useFlight, useScrub, blockParam, useWide } from '../lib/live'
-import type { Desk as DeskT, Token, Action, Feed, SeriesPoint } from '../lib/api'
-import { Lead, F, Sec, KeyFigures, PullFigures, LiveValue, StageWord, Age, Bar, LineChart, Empty, Loading, Cols, W, Th, useSort, Brief, Unavailable, Note, feedWord, feedClass } from '../components/ui'
-import { TokenCell } from '../components/TokenMark'
-import { usd, usdWords, num, fixed, shares, short, ago, dt, blockNum, label, actionVerb, impact, minutesOf, plural, timeOnly, DASH } from '../lib/format'
+import type { Desk as DeskT, Token, Feed, SeriesPoint } from '../lib/api'
+import { Lead, F, Sec, KeyFigures, LiveValue, StageWord, Age, Bar, Empty, Loading, Cols, W, Th, useSort, Unavailable, Note, feedWord, feedClass } from '../components/ui'
+import { Flow } from '../components/Flow'
+import { ActionBrief } from '../components/ActionBrief'
+import { TokenCell, TickerLink } from '../components/TokenMark'
+import { usd, usdWords, num, fixed, shares, short, ago, dt, blockNum, label, minutesOf, plural, DASH } from '../lib/format'
 import { Countdown, sessionName } from '../components/SessionClock'
 
 type SeriesResp = SeriesPoint[] | { available: boolean; points: SeriesPoint[] }
@@ -31,12 +33,9 @@ export default function Desk() {
   const hourUsd = vol.reduce((a, v) => a + v.usd, 0); const hourCount = vol.reduce((a, v) => a + v.count, 0)
   const head = data?.head; const finality = data?.finality
   const lag = head && finality ? head.number - finality.finalized : flight?.lagBlocks ?? 0
-  const points = useMemo(() => s.map((p) => ({ t: p.t, v: p.usd, n: p.count })), [s])
-  const last15 = s.slice(-15).reduce((a, p) => a + p.count, 0), prev15 = s.slice(-30, -15).reduce((a, p) => a + p.count, 0)
-  const peakV = Math.max(0, ...s.map((x) => x.usd)); const peakP = s.find((p) => p.usd === peakV)
+  const peakV = Math.max(0, ...s.map((x) => x.usd))
   const session = data?.oracle.session
   const lead = vol[0]
-  const delta = prev15 ? Math.round(((last15 - prev15) / prev15) * 100) : null
   const past = pinned
 
   const headline = error ? 'This edition could not be printed'
@@ -55,16 +54,12 @@ export default function Desk() {
         <div className="col col-span-7">
           <Lead kicker="In flight" headline={headline} deck={deck} />
           <Sec title="Transfer flow, last 90 minutes" right={volOk ? <span>Last hour <span className="text-ink"><LiveValue>{usd(hourUsd, { compact: true })}</LiveValue></span></span> : undefined}>
-            {!seriesOk ? <Note>Not available for past editions: the per-minute record starts after this edition.</Note> : <>
-              <LineChart points={points} h={230} format={(v) => usd(v, { compact: true })} />
-              <p className="t-caption text-ink-2 mt-2">Dollar value of stock token transfers per minute, Eastern time.{peakP ? ` Peak of ${usd(peakV, { compact: true })} at ${timeOnly(peakP.t)}.` : ''} Source: Quicknode Stock Token API and core RPC.</p>
-              <PullFigures className="mt-[18px]" items={[
-                { label: 'Transfers / 15 min', value: <LiveValue>{num(last15, 0)}</LiveValue>, delta: delta != null ? <span className={delta >= 0 ? 'text-accent' : 'text-red'}>{delta >= 0 ? '+' : ''}{delta}%</span> : undefined },
-                { label: 'Peak minute', value: <LiveValue>{usd(peakV, { compact: true })}</LiveValue> },
+            {!seriesOk ? <Note>Not available for past editions: the per-minute record starts after this edition.</Note> : (
+              <Flow series={s} priced format={(v) => usd(v, { compact: true })} caption="Dollar value of stock token transfers per minute, Eastern time." extra={[
                 { label: 'Tokens traded', value: volOk ? <LiveValue>{num(vol.length, 0)}</LiveValue> : <Unavailable /> },
                 { label: 'Average transfer', value: volOk ? <LiveValue>{usd(hourCount ? hourUsd / hourCount : 0)}</LiveValue> : <Unavailable /> },
               ]} />
-            </>}
+            )}
           </Sec>
         </div>
         <div className="col col-span-2">
@@ -73,7 +68,7 @@ export default function Desk() {
               { hero: true, label: 'Value in flight', value: flightOk ? <LiveValue>{usd(flight!.valueUsd, { compact: true })}</LiveValue> : data ? <Unavailable /> : 'Loading…', note: flightOk ? `${num(flight!.count, 0)} transfers past the sequencer, not yet final on Ethereum` : data ? 'The settlement record starts after this edition' : 'Loading…' },
               { label: 'Finality lag', value: past ? '' : <LiveValue>{blockNum(lag)}</LiveValue>, unit: past ? undefined : lag === 1 ? 'block' : 'blocks', note: past ? 'Not recorded for past editions' : finality ? `About ${plural(minutesOf(lag / 10), 'minute')} behind the finalized tag` : 'Loading…' },
               { label: 'Session', value: sessionName(session), note: !session ? 'Loading…' : past ? 'Session at that block' : <>Next change in <Countdown until={session.nextChangeAt} /> · mint window {session.mintWindowOpen ? 'open' : 'closed'}, changes in <Countdown until={session.nextMintWindowChangeAt} /></> },
-              { label: 'Next corporate action', value: next ? <>{next.symbol} <span className="text-ink-2">in <Countdown until={next.effectiveAt} /></span></> : <span className="text-ink-2">None scheduled</span>, note: next ? `${label(next.type)} · ratio ${Number(next.ratio).toFixed(4)} · ${dt(next.effectiveAt)}` : data ? `${num(data.actionsTotal, 0)} actions on record` : 'Loading…' },
+              { label: 'Next corporate action', value: next ? <><TickerLink plain symbol={next.symbol} /> <span className="text-ink-2">in <Countdown until={next.effectiveAt} /></span></> : <span className="text-ink-2">None scheduled</span>, note: next ? `${label(next.type)} · ratio ${Number(next.ratio).toFixed(4)} · ${dt(next.effectiveAt)}` : data ? `${num(data.actionsTotal, 0)} actions on record` : 'Loading…' },
             ]} />
           </Sec>
         </div>
@@ -145,12 +140,6 @@ const InflightRow = memo(function InflightRow(p: { symbol: string; name?: string
       <td className="td"><StageWord stage={p.stage} /></td>
     </tr>
   )
-})
-
-const ActionBrief = memo(function ActionBrief({ a }: { a: Action }) {
-  const neg = Number(a.ratio) < 1
-  return <Brief heading={<Link to={`/events?s=${a.symbol}`} className="text-ink hover:no-underline">{a.symbol} {actionVerb(a.type, a.ratio).replace(/ of [+-][\d.]+%$/, '')}, <span className={neg ? 'text-red' : 'text-accent'}>{impact(a.ratio)}</span></Link>}
-    line={<>{dt(a.effectiveAt)}{a.blockNumber ? <> · block <span className="text-ink">{blockNum(a.blockNumber)}</span></> : null} · multiplier {Number(a.oldMultiplier).toFixed(6)} → {Number(a.newMultiplier).toFixed(6)} · {a.typeSource === 'ROBINHOOD' ? 'Robinhood' : 'inferred'}</>} />
 })
 
 const Feeds = ({ feeds, loading }: { feeds: Feed[]; loading: boolean }) => {

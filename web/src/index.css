@@ -49,6 +49,16 @@
   .tab-active { @apply text-ink; }
   .tab-active::after { background: var(--color-ink); }
   .tab-active::before { content: ""; position: absolute; left: -12px; top: 18px; width: 5px; height: 5px; background: var(--color-ink); }
+  /* the unlinked "Companies" marker shown on tear sheets */
+  .tab-marker { @apply t-label text-ink-2 pt-[14px] pb-[11px] whitespace-nowrap relative; }
+  .tab-marker::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: var(--color-ink); }
+  .tab-marker::before { content: ""; position: absolute; left: -12px; top: 18px; width: 5px; height: 5px; background: var(--color-ink); }
+  /* tickers are destinations: ink, accent on hover, never underlined */
+  .ticker { color: var(--color-ink); text-decoration: none; }
+  .ticker:hover { color: var(--color-accent); text-decoration: none; }
+  /* the "Tear sheet" line on a Drill picker tile */
+  .tile-link { opacity: 0; transition: opacity 80ms; }
+  .tile:hover .tile-link, .tile-on .tile-link, .tile-link:focus-visible { opacity: 1; }
   /* company marks print in one warm ink tone */
   .mark { filter: grayscale(1) sepia(0.3) brightness(0.72) contrast(1.3); }
 

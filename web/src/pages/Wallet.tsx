@@ -5,7 +5,7 @@ import type { Wallet as WalletT, Token, FlightRow, WalletEvent, Holding } from '
 import { useScrub, blockParam, useNow } from '../lib/live'
 import { useFetch } from '../lib/useFetch'
 import { Lead, F, Sec, KeyFigures, StageWord, Progress, Empty, Box, Cols, W, Th, useSort, Note } from '../components/ui'
-import TokenMark, { TokenCell } from '../components/TokenMark'
+import TokenMark, { TokenCell, TickerLink } from '../components/TokenMark'
 import { usd, usdWords, num, shares, short, ago, dtDay, dtSec, blockNum, shortLabel, DASH } from '../lib/format'
 
 const PAGE = 60
@@ -73,7 +73,7 @@ export default function Wallet() {
               <Sec title="Key figures" sub>
                 <KeyFigures cells={[
                   { hero: true, label: 'Holdings', value: usd(b.totalValueUsd), note: `${n} stock ${n === 1 ? 'token' : 'tokens'} · block ${blockNum(b.blockNumber)}` },
-                  { label: 'Top positions', value: top.length ? <span className="inline-flex items-center gap-3 align-middle flex-wrap">{top.map((h) => <span key={h.token} className="inline-flex items-center gap-[6px] t-body"><TokenMark symbol={h.symbol} eager /><span className="font-bold tracking-[0.02em]">{h.symbol}</span></span>)}</span> : DASH },
+                  { label: 'Top positions', value: top.length ? <span className="inline-flex items-center gap-3 align-middle flex-wrap">{top.map((h) => <span key={h.token} className="inline-flex items-center gap-[6px] t-body"><TokenMark symbol={h.symbol} eager /><TickerLink symbol={h.symbol} /></span>)}</span> : DASH },
                   { label: 'Dividends and splits', value: num(events.length, 0), note: events.length ? `Worth about ${usd(dividends)} when they landed` : 'None on the tokens held now' },
                   { label: 'Priced', value: `${priced.length} of ${n}`, note: b.totalValueUsdComplete ? `Every position has a Chainlink answer at this block` : `${n - priced.length} without a feed` },
                   { label: 'Source', value: b.source === 'api' ? 'Stock Token API' : 'Multicall', note: data?.transfersSource === 'explorer' ? 'Transfers from the Explorer API' : 'Transfers from the collector window' },
@@ -91,7 +91,7 @@ export default function Wallet() {
               <Sec title="Transfers" right={data!.transfersSource === 'explorer' ? 'Explorer API, full history' : 'Collector window'}>
                 {events.length === 0 && <Note>No dividends or splits have landed on the tokens held.</Note>}
                 {transfers.length === 0 ? <Empty>No transfers found.</Empty> : (
-                  <table className={events.length === 0 ? 'mt-3' : ''}><Cols widths={[W.symbol, W.drcr, W.shares, W.usd, W.cpty, W.when, W.stage, undefined]} /><thead><tr><Th>Token</Th><Th>Dr / Cr</Th><Th num>Shares</Th><Th num>USD</Th><Th>Counterparty</Th><Th>When</Th><Th>Stage</Th><Th>R · P · C · F</Th></tr></thead>
+                  <table className={events.length === 0 ? 'mt-3' : ''}><Cols widths={[undefined, W.drcr, W.shares, W.usd, W.cpty, W.when, W.stage, W.bar]} /><thead><tr><Th>Token</Th><Th>Dr / Cr</Th><Th num>Shares</Th><Th num>USD</Th><Th>Counterparty</Th><Th>When</Th><Th>Stage</Th><Th>R · P · C · F</Th></tr></thead>
                     <tbody>
                       {transfers.slice(0, limit).map((t, i) => <TransferRow key={`${t.txHash}-${t.logIndex}-${i}`} t={t} out={t.from.toLowerCase() === addr.toLowerCase()} eager={i < 12} />)}
                       {transfers.length > limit && <tr><td colSpan={8} className="p-0"><button className="t-label text-ink w-full h-8 hover:bg-paper-2" onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, transfers.length - limit)} more</button></td></tr>}
@@ -110,7 +110,7 @@ const EventRow = memo(function EventRow({ e }: { e: WalletEvent }) {
   return (
     <div className="flex items-center gap-2 h-8 border-b border-rule t-body">
       <TokenMark symbol={e.symbol} eager />
-      <span className="font-bold tracking-[0.02em] w-12 truncate">{e.symbol}</span>
+      <TickerLink symbol={e.symbol} className="w-12 truncate" />
       <span className="truncate text-ink-2">{shortLabel(e.type)}</span>
       <span className="t-small text-ink-2 whitespace-nowrap">{dtDay(e.effectiveAt)}</span>
       <span className="ml-auto text-right whitespace-nowrap">{e.sharesGained != null ? `+${e.sharesGained.toFixed(4)}` : DASH}</span>

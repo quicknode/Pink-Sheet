@@ -14,6 +14,7 @@ import { walletEvents } from './modules/events.js'
 import { walletTransfers, explorerApiAvailable } from './modules/explorer.js'
 import { startMorphoIndex, indexProgress, ingestFromStream as morphoIngest } from './modules/morpho.js'
 import { logoFor, logoSources, forgetLogo } from './modules/logos.js'
+import { tokenPage, listings } from './modules/listings.js'
 import { ingestFromStream as flightIngest } from './modules/flight.js'
 
 const app = new Hono()
@@ -52,10 +53,22 @@ app.get('/api/flight', (c) => c.json(inFlight(Number(c.req.query('limit') ?? 200
 app.get('/api/series', async (c) => {
   const q = c.req.query('block'); const n = q && /^\d+$/.test(q) ? Number(q) : null
   const minutes = Number(c.req.query('minutes') ?? 60)
-  if (n == null) return c.json(series(minutes))
+  const sym = c.req.query('symbol'); const token = sym ? tokenBySymbol(sym)?.address : undefined
+  if (sym && !token) return bad(c, `No listing for ${sym.toUpperCase()}`, 404)
+  if (n == null) return c.json(series(minutes, undefined, token))
   const raw = await getBlock(hexBlock(n)); const end = Number(raw.timestamp); const first = earliestTs()
   if (first == null || end - minutes * 60 < first) return c.json({ available: false, points: [] })
-  return c.json({ available: true, points: series(minutes, end) })
+  return c.json({ available: true, points: series(minutes, end, token) })
+})
+app.get('/api/token/:symbol', async (c) => {
+  const q = c.req.query('block'); const n = q && /^\d+$/.test(q) ? Number(q) : null
+  const sym = c.req.param('symbol'); if (!/^[A-Za-z0-9.]{1,12}$/.test(sym)) return bad(c, 'bad symbol')
+  const p = tokenPage(sym, n); if (!p) return bad(c, `No listing for ${sym.toUpperCase()}`, 404)
+  return c.json(await p)
+})
+app.get('/api/listings', async (c) => {
+  const q = c.req.query('block'); const n = q && /^\d+$/.test(q) ? Number(q) : null
+  return c.json(await listings(n))
 })
 app.get('/api/flight/recent', (c) => c.json(recent(Number(c.req.query('limit') ?? 100))))
 app.get('/api/tx/:hash', async (c) => {

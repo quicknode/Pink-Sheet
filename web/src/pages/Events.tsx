@@ -1,10 +1,10 @@
-import { memo, useMemo, useState } from 'react'
+import { Fragment, memo, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useFetch } from '../lib/useFetch'
 import { useScrub } from '../lib/live'
 import type { Action, Token } from '../lib/api'
 import { Lead, F, Sec, KeyFigures, PullFigures, LiveOnly, Empty, Loading, Box, Cols, W, Th, useSort, type KeyCell } from '../components/ui'
-import TokenMark, { TokenCell } from '../components/TokenMark'
+import TokenMark, { TokenCell, TickerLink } from '../components/TokenMark'
 import { num, dtFull, dt, blockNum, label, impact, actionVerb, DASH } from '../lib/format'
 import { Countdown } from '../components/SessionClock'
 
@@ -33,9 +33,9 @@ export default function Events() {
     Robinhood schedules the multiplier change onchain ahead of time; it appears here the moment it does.
   </>
   const cells: KeyCell[] = [
-    { hero: true, label: 'Next action', value: next ? <>{next.symbol} · <Countdown until={next.effectiveAt} /></> : <span className="text-ink-2">None scheduled</span>, note: next ? `${label(next.type)} · ratio ${Number(next.ratio).toFixed(6)} · ${dtFull(next.effectiveAt)}` : 'Appears here as soon as Robinhood schedules one onchain' },
+    { hero: true, label: 'Next action', value: next ? <><TickerLink plain symbol={next.symbol} /> · <Countdown until={next.effectiveAt} /></> : <span className="text-ink-2">None scheduled</span>, note: next ? `${label(next.type)} · ratio ${Number(next.ratio).toFixed(6)} · ${dtFull(next.effectiveAt)}` : 'Appears here as soon as Robinhood schedules one onchain' },
     { label: 'Actions on record', value: data ? num(past.length, 0) : 'Loading…', note: Object.entries(byType).map(([t, n]) => `${n} ${label(t).toLowerCase()}`).join(' · ') },
-    { label: 'Latest batch', value: latest.length ? <span className="inline-flex items-center gap-1 align-middle">{latest.slice(0, 3).map((a) => <TokenMark key={a.token} symbol={a.symbol} eager />)}<span className="ml-1">{latest.slice(0, 3).map((a) => a.symbol).join(', ')}{latest.length > 3 ? ` +${latest.length - 3}` : ''}</span></span> : DASH, note: past[0] ? `${latest.length} ${latest.length === 1 ? 'dividend' : 'dividends'} landed ${dt(past[0].effectiveAt)}` : '' },
+    { label: 'Latest batch', value: latest.length ? <span className="inline-flex items-center gap-1 align-middle">{latest.slice(0, 3).map((a) => <TokenMark key={a.token} symbol={a.symbol} eager />)}<span className="ml-1">{latest.slice(0, 3).map((a, i) => <Fragment key={a.token}>{i > 0 && ', '}<TickerLink plain symbol={a.symbol} /></Fragment>)}{latest.length > 3 ? ` +${latest.length - 3}` : ''}</span></span> : DASH, note: past[0] ? `${latest.length} ${latest.length === 1 ? 'dividend' : 'dividends'} landed ${dt(past[0].effectiveAt)}` : '' },
     { label: 'Pending multipliers', value: tokens ? num(pending.length, 0) : 'Loading…', unit: 'tokens' },
     { label: 'Source', value: data ? (api ? 'Stock Token API' : 'Storage') : 'Loading…', note: api ? 'Every action, with the block and tx it landed in' : 'Only the latest action per token is readable without the API' },
   ]
@@ -46,7 +46,7 @@ export default function Events() {
           <div className="col col-span-8">
             <Lead kicker="Corporate actions" headline={headline} deck={deck} />
             <Box title={`Notice of ${label(next.type).toLowerCase()}`}>
-              <div className="flex items-center gap-3 mb-3"><TokenMark symbol={next.symbol} size={20} eager /><span className="t-figure text-ink">{next.symbol}</span><span className="t-figure text-ink-2 ml-auto"><Countdown until={next.effectiveAt} /></span></div>
+              <div className="flex items-center gap-3 mb-3"><TokenMark symbol={next.symbol} size={20} eager /><TickerLink plain symbol={next.symbol} className="t-figure" /><span className="t-figure text-ink-2 ml-auto"><Countdown until={next.effectiveAt} /></span></div>
               <div className="grid grid-cols-4 gap-7">
                 <Field k="Token" v={next.symbol} /><Field k="Action" v={label(next.type)} /><Field k="Multiplier" v={`${Number(next.oldMultiplier).toFixed(6)} → ${Number(next.newMultiplier).toFixed(6)}`} /><Field k="Lands" v={dtFull(next.effectiveAt)} />
               </div>

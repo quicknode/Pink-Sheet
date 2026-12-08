@@ -321,3 +321,121 @@ A reviewer ticks all fifteen or sends it back.
 13. Stage words use only the four colour rules; there are no stamps.
 14. At 1280 and 1440 nothing wraps inside a key figure, pull figure, or table header, and no horizontal scroll appears.
 15. Idle main-thread work and Lighthouse meet section 11; the one-second tick re-renders only the topline and countdowns.
+
+## 13. Tear sheets and Listings (version 4.1 addendum)
+
+Two additions. Everything above still holds; this section only adds. A reader must be able to click any ticker in the paper and land on that company's page, and there must be an index of every listed token. The additions reuse `Lead`, `Sec`, `KeyFigures`, `PullFigures`, `LiveValue`, `TokenCell`, `TokenMark`, `Cols`/`W`, `Th`/`useSort`, `LineChart`, `Age`, `Brief`, the inline ticket from Flight, `LiveOnly`, `Unavailable`, and the edition control. No new primitive is introduced except the `TickerLink` and the Listings row.
+
+### 13.1 Every ticker is a link
+
+A ticker is a destination, never a filter. Clicking a symbol goes to `/token/:symbol`. The select boxes on Flight and Events stay as the filters; nothing else changes meaning.
+
+- **`TickerLink`** (new, in `components/TokenMark.tsx`): a `react-router` `Link` to `/token/{SYMBOL}` carrying the current `?edition=` search (the same `search` the nav tabs carry), rendered as the symbol text in `t-body` 700, tracking 0.02em, `ink`, no underline; hover `accent`, no underline change; `focus-visible` 1px `ink` outline, offset 2px. It wraps the symbol text only, never the logo or the company name, so the click target is the word.
+- **`TokenCell`** renders its symbol through `TickerLink`. That alone covers: In flight now (Desk), Price feeds (Desk, both `FeedRow` and the dense tables), Departures (Flight), Notices (Events), Positions and Transfers (Wallet), and Last hour by token (Desk, the `TokenCell` without a name).
+- **Briefs** (Desk, Corporate actions): the heading already links to `/events?s=SYM`. Keep that on the verb phrase; the leading symbol becomes a `TickerLink`. Two links in one heading, the symbol `ink`, the rest `ink` with the existing `hover:no-underline`.
+- **Stock token transfers in this tx** (the ticket, Flight): the symbol after the 16px mark becomes a `TickerLink`. The `to` address keeps its Wallet link.
+- **Wallet, Top positions** key figure: each logo+symbol pair's symbol becomes a `TickerLink`.
+- **Events, Latest batch** key figure and the **notice box** symbol (`t-figure`): `TickerLink` with the figure's own size (the link inherits; `TickerLink` sets weight and tracking only when it is inside a table cell, so add a `plain` prop that renders the link with no typographic overrides).
+- **Drill, Subject** key figure: the symbol is a `TickerLink plain`.
+- **Drill, token picker tiles**: clicking the tile still selects the token (unchanged). Each tile gets a third line under the borrow figure: "Tear sheet" in `t-small` `accent`, which is the `TickerLink` with `plain` and the text "Tear sheet"; it stops propagation so it does not select. Tile height grows from 64px to 76px (20px mark, 2px, `t-label` symbol, 1px, `t-small` borrow, 1px, `t-small` link). Only the selected tile and tiles under the pointer show the line (opacity 0 otherwise, 80ms); keyboard focus on the link also shows it.
+- **Drill, Previous findings** and **Finding** table: the symbol in the Token column is a `TickerLink`. The finding deck's `{SYM}` figure is a `TickerLink plain` in `ink` 500.
+- **Nowhere else**: not in the masthead, headlines (except the Drill deck figure above), decks on Desk and Flight, captions, or the footer. A ticker inside a headline sentence stays plain text; the reader has the tables for the link.
+
+### 13.2 Tear sheet, `/token/:symbol`
+
+The route is `/token/NVDA` (uppercase symbol in the URL; lowercase input redirects to uppercase). Masthead and topline unchanged. The nav shows no active tab; instead a sixth, unlinked word "Companies" appears after Wallet in `ink-2` with the active marker (the 5px square and the 3px bar) and no hover state, only on this route. The edition control works as on Desk: the page honours the block for price, feed age, multiplier, Morpho positions and the in-flight window; the flow chart and the corporate action list do not, and say so (below).
+
+```
+[12] company header, 1px rule below, 24px padding bottom, 16px above the lead
+     [20px mark]  NVDA   NVIDIA                                           Contract 0x4a0e…e35eea ⧉ · Explorer ↗ · Feed 0xb265…8bffb ⧉
+     (t-figure symbol, t-deck ink-2 name, 12px apart; right side t-small ink-2, links accent, ⧉ is a 12px copy icon that reads "Copied" for 1.2s)
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[8] COMPANY (kicker)                                                   [4] KEY FIGURES (sidebar cells, 1px rules)
+    headline (t-headline), deck (t-deck), templates below                  Last price        $130.36 (t-display)   note: "Chainlink · 22m 17s ago · Live" (status word coloured per feedClass)
+    TRANSFER FLOW, LAST 90 MINUTES      Last hour $1.3m                    Session           Overnight             note: "Next change in 5h 15m · mint window open"
+    chart 230px, this token only, same crosshair, same caption             Multiplier        1.001882              note: "Pending 1.002145 in 3h 12m 08s" (Countdown) or "No change scheduled"
+      with the token in the sentence                                       Share of flight   $412k · 8.2%          note: "{n} transfers past the sequencer"
+    pull figures: Transfers / 15 min | Peak minute | Share of last hour    Morpho debt       $307.8k               note: "{n} markets · {m} borrowers" or "Not used as collateral"
+                  | Average transfer
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[8] IN FLIGHT   Most recent transfers past the sequencer · {n} lines   [4] CORPORATE ACTIONS   All notices →
+    Token-less ledger: Shares▾ | USD▾ | From | To | Block▾ | Age▾ |        briefs, up to 7, same component as Desk,
+    Stage▾ | R · P · C · F   (60 rows + Show 60 more)                       heading "Reinvests a dividend, +0.053%" (no symbol; it is the page's)
+    rows open the inline ticket exactly as on Flight; ?tx= in the URL       line "Dec 6, 8:15 PM ET · block n · multiplier a → b · inferred"
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[8] LENDING   Morpho Blue markets using NVDA as collateral · Run the drill →    [4] CONTRACT (sidebar section)
+    Market | Loan | LLTV▾ | Borrowers▾ | Debt▾ | Created                        rows 32px, 1px rules, label left t-label ink-2, value right t-body:
+    0x9b4b4…b297b · USDG · 62.5% · 10 · $307.8k · block n                        Token  0x4a0e…e35eea ⧉ ↗
+    (all markets, sortable; the Run the drill link goes to /drill?s=NVDA)        Standard  ERC-8056 (ERC-20 with uiMultiplier)
+                                                                                  Proxy  BeaconProxy → Stock
+                                                                                  Feed  NVDA / USD · 0xb265…8bffb ⧉ ↗  (or "No Chainlink feed")
+                                                                                  24/7 feed  0x… ⧉ ↗ (only if present)
+                                                                                  Trading  Tradable · whole and fractional (from tradingCapabilities; or the status word)
+```
+
+Columns: In flight uses `W.shares, W.usd, W.addr, W.addr, W.block, W.age, W.stage, undefined` (no symbol column; the page is the symbol). Lending uses `W.market, W.sym, W.lltv, W.count, W.usd, W.block`. The company header's address group uses `short(addr, 4)` and copies the full address.
+
+**Headline and deck templates.** `{SYM}` is the symbol, `{usd}` compact, `{n}` counts. Clauses whose figure is missing are dropped; the sentence must still read as a sentence.
+
+- With flow in the last hour: headline "{SYM} moved {usd} in the last hour across {n} transfers". Deck: "The feed reads {price}, {age} old{, with the market {session word}}. The multiplier is {mult}{ and changes to {pending} in {countdown}}. {usd} of {SYM} is past the sequencer and not yet final, {pct} of everything in flight. {usd} is borrowed against it on Morpho across {k} markets."
+- No flow in the last hour but a feed: headline "{SYM} has not moved in the last hour; the feed reads {price}". Deck as above without the first clause's figures.
+- No feed: headline "{SYM} has no Chainlink feed on Robinhood Chain Mainnet" and the deck opens with "Transfers are counted in shares only; nothing on this page is priced." then the multiplier and Morpho clauses.
+- Pinned edition: past tense ("moved", "read", "was"), the flow clause is dropped (flow is live only), and the share-of-flight clause uses the rebuilt window with the Desk rule (dropped when `available` is false).
+- Loading: "Loading {SYM}" with no deck. Unknown symbol: see 13.5.
+
+**Empty states.** No feed: the Last price cell reads "No feed" (`t-figure` `ink-2`) with the note "Transfers are counted in shares; USD columns show an en dash", and the flow chart plots transfer count instead of USD, with the caption "Transfers per minute, Eastern time. This token has no Chainlink feed, so flow is counted, not priced." No actions: the Corporate actions section shows the empty state "No corporate actions on record for {SYM}." No Morpho markets: the Lending section shows "{SYM} is not used as collateral on Morpho Blue." and the Run the drill link is omitted. No transfers: "No {SYM} transfers in flight." The Contract section always renders.
+
+**Edition on this page.** Under the first section header after the lead (Transfer flow) one `t-caption` line when pinned: "Flow and corporate actions are live; price, multiplier, Morpho positions and the in-flight window are read at block n." Price, feed age, session, multiplier (from `/api/token/:symbol?block=`) and the in-flight window follow the Desk rules; when the window is unavailable the Share of flight cell reads `Unavailable` and the In flight section shows "Not available for past editions". The footer reads the edition block.
+
+**Other states.** The page polls `/api/token/:symbol` every 15s live, never when pinned; `/api/series?symbol=` every 30s live. The In flight ledger subscribes to the flight context filtered by symbol, as Desk does, so new rows arrive without a fetch. `Age` cells use the coarse tick. One ticket open at a time, keyed by row, `?tx=` in the URL, no scrolling on open.
+
+### 13.3 Listings, `/listings`
+
+A sixth section in the nav, after Wallet: "Listings". It is the index the tear sheets hang off, set like a closing-prices page.
+
+```
+[8] LISTINGS (kicker)                                                 [4] bordered box: FIND A LISTING
+    "{n} stock tokens listed, {m} with a live feed,                        "Symbol or company name"
+    {usd} moved in the last hour"              (t-headline)                [ nvda ___________________ ]  (filters as you type, 120ms debounce)
+    deck: "{k} are tradable. {p} carry a pending multiplier.
+    {q} are used as collateral on Morpho Blue, with {usd} borrowed
+    against them. Prices are Chainlink answers at block {n}."
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[12] ALL LISTINGS   {shown} of {n} · sorted by {column}
+     Token | Last▾ | Age▾ | Status | Multiplier▾ | Pending | Transfers▾ | Volume▾ | Morpho debt▾
+     16px logo SYM Company · 130.36 · 22m · Live · 1.001882 · 3h 12m 08s (Countdown) or – · 4,375 · $1.3m · $307.8k
+     all 204 rows, 28px dense rows (td-dense), no cap, rows link to the tear sheet (the whole row is clickable, cursor pointer, and the symbol is a TickerLink for keyboard users)
+```
+
+Columns from `W`: `W.symbol` (token cell with name, 168 is too narrow for the full name beside the symbol in a 1256px table, so add `W.listing: 232`), `W.price` is 68 and clips four-figure prices with cents, so add `W.last: 88`; `W.ageShort` 44; `W.feedStatus` 52 (header "Status"); `W.mult` 112; `W.count` 88 for Pending (a countdown "3h 12m 08s" fits 88 at `t-small`; it is a `Countdown` on the one-second clock inside its own memoized cell, and only tokens with a pending multiplier mount one); `W.count` 88 for Transfers; `W.usd` 104 for Volume; `W.usd` 104 for Morpho debt. Total fixed 892px, the Token column takes the rest.
+
+Sortable: Token (by symbol), Last, Age, Multiplier, Transfers, Volume, Morpho debt. Not sortable: Status, Pending. Default sort: Volume descending; the header shows the triangle and `paper-2` on Volume at load (so `useSort` takes an initial key and direction). Clicking Volume again goes ascending, then default, which is Volume descending again (the default is not "unsorted" on this page; there is no natural order for an index). Tokens with no volume sort after those with volume in both directions.
+
+Filter: the bordered box input matches symbol prefix or any word of the company name, case-insensitive, debounced 120ms, `useMemo`'d on (rows, query). The section header's right slot reads "{shown} of {n}" and updates with the filter. An empty match shows "No listing matches "{query}"." The query goes into the URL as `?q=`.
+
+Status column: `feedWord`/`feedClass` as on Desk. Pending: the countdown in `t-small`, or an en dash. Multiplier: 6 decimals, `ink-2` when exactly 1.000000. Volume and debt: compact USD; en dash when zero.
+
+Performance: no cap, 204 rows. Each row is a `memo`'d component with primitive props (symbol, name, price, updatedAt, status, multiplier, pendingAt, pendingMultiplier, transfers, usd, debt, eager). The table data comes from one fetch, `/api/listings`, every 30s live and once when pinned; the coarse tick reaches only the `Age` cells; the one-second clock reaches only the Pending cells that have a countdown. Sorting and filtering are memoized; a sort on 204 rows must not visibly lag. The first 12 rows load logos eagerly, the rest lazily. Row click uses one delegated handler on the `tbody` reading `data-symbol`, not 204 closures.
+
+Edition: the page honours the block (`/api/listings?block=`): last price, age, status and multiplier are read at the block; transfers and volume use the rebuilt window with the Desk rule and show `Unavailable` cell text when the collector does not cover it; Morpho debt is read at the block. The headline goes past tense. The footer reads the edition block.
+
+### 13.4 Server work
+
+Three routes, each with a short in-memory cache keyed by block (15s live), returning only what the pages render.
+
+- `GET /api/token/:symbol?block=` returns `{ token (the registry entry, multiplier as string, pendingMultiplier, pendingEffectiveAt, feed, feed247, tradingCapabilities, status, kind), feed (the Feed shape from getOracleHealth for this symbol, or null), session, inFlight ({ rows, count, valueUsd, available, window } filtered to the token, reusing inFlight(limit, upTo)), shareOfFlight (0..1 or null), volume ({ count, usd, shares } for the hour ending at the block or now), actions (every action for the symbol, past and scheduled, from getCorporateActions with symbols: [symbol], cached 60s), morpho ({ markets: [{ marketId, loanToken, loanSymbol, lltv, oracle, creationBlock, borrowers, borrowUsd }], borrowUsd, borrowers }, from stockMarkets()/borrowersOf() plus the live market() read already used by listProtocols, with the block tag when given), historic }`. Unknown symbol: 404 `{ error: "No listing for {SYMBOL}" }`.
+- `GET /api/series?minutes=90&symbol=X&block=` adds the per-token series: `series(minutes, endTs, symbol)` filters the transfers table by token address. Same `{ available, points }` shape when `block` is given; points carry `n` (count) so the chart label and the no-feed count plot work.
+- `GET /api/listings?block=` returns `{ block, tokens: [{ symbol, name, address, status, kind, multiplier, pendingMultiplier, pendingEffectiveAt, feed, price, priceUpdatedAt, feedStatus, transfers, usd, morphoBorrowUsd, morphoMarkets }], totals: { tokens, live, tradable, pending, collateralised, borrowUsd, volumeUsd }, volumeAvailable, historic }`, built from allTokens(), one getOracleHealth call, one volume(3600, endTs) call grouped by symbol, and the Morpho exposure already computed by listProtocols().bySymbol. Cached 15s live, per block when pinned.
+- `volume()` and `series()` in `server/modules/flight.ts` gain an optional `token` argument (the address, matched case-insensitively). `inFlight()` gains an optional `token` filter the same way, applied before the limit.
+
+### 13.5 Unknown symbol
+
+`/token/XYZ` for a symbol not in the registry renders the normal chrome and, in place of the company header and lead, a `Lead` with kicker "Companies", headline "No listing for XYZ", deck "Robinhood Chain Mainnet lists {n} stock tokens. Check the symbol, or find it in the Listings." with "Listings" as an `accent` link to `/listings`. The server returns 404 and the page does not retry. The nav still shows the "Companies" marker.
+
+### 13.6 Polish checklist additions
+
+16. Every ticker in every table, brief, key figure, ticket list, and picker tile links to its tear sheet; the symbol word is the only link target; hover turns it `accent` with no underline; a ticker in a headline or deck is plain text except the Drill finding figure.
+17. The tear sheet renders for every one of the listed symbols with a sentence headline, honours the edition for price, multiplier, Morpho and the in-flight window, says in one italic line what stays live, and shows the four empty states (no feed, no actions, no markets, no transfers) as specified.
+18. The Drill picker tile still selects on click; the "Tear sheet" line appears only on the selected tile and under the pointer, and does not select.
+19. Listings shows all tokens with no cap, loads sorted by Volume descending with the triangle on that column, filters by symbol or name with the count in the section header, and a sort or filter on the full table does not visibly lag; the one-second clock reaches only Pending countdowns.
+20. `/token/` with an unknown symbol shows the 404 lead with the Listings link, and the nav marks "Companies" on every tear sheet.

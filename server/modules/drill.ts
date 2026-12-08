@@ -12,7 +12,7 @@
  */
 import { parseAbi, encodeFunctionData, decodeFunctionResult, type Address, type Hex } from 'viem'
 import { config } from '../config.js'
-import { rpc, latestHead } from '../rpc/client.js'
+import { rpc, latestHead, multicallAt, type BlockTag } from '../rpc/client.js'
 import { allTokens, tokenByAddress, tokenBySymbol, stockAbi, formatDecimal18 } from '../stock/registry.js'
 import { db } from '../store/db.js'
 import { stockMarkets, borrowersOf as indexedBorrowers, indexProgress } from './morpho.js'
@@ -36,6 +36,7 @@ const feedAbi = parseAbi(['function latestRoundData() view returns (uint80,int25
 
 
 export type Market = { marketId: Hex; symbol: string; token: Address; loanToken: Address; loanSymbol: string; oracle: Address; lltv: number; creationBlock: number; totalBorrowAssets?: string; totalSupplyAssets?: string; borrowUsd?: number; supplyUsd?: number }
+type SimCall = { status: Hex; returnData: Hex }
 let markets: Market[] = []; let marketsAt = 0
 
 /** Morpho Blue markets on Robinhood Chain whose collateral is a stock token, from the chain index, with live borrow totals. */
@@ -48,8 +49,8 @@ export async function listProtocols(): Promise<{ markets: Market[]; bySymbol: { 
     })
     if (next.length) {
       const calls = next.map((m) => ({ to: config.morphoBlue, data: encodeFunctionData({ abi: morphoAbi, functionName: 'market', args: [m.marketId] }) }))
-      const res = await rpc<any>('eth_simulateV1', [{ blockStateCalls: [{ calls }] }, 'latest'])
-      res[0].calls.forEach((c: any, i: number) => {
+      const res = await rpc<{ calls: SimCall[] }[]>('eth_simulateV1', [{ blockStateCalls: [{ calls }] }, 'latest'])
+      res[0].calls.forEach((c, i) => {
         if (c.status !== '0x1') return
         const [tsa, , tba] = decodeFunctionResult({ abi: morphoAbi, functionName: 'market', data: c.returnData }) as readonly bigint[]
         next[i].totalBorrowAssets = tba.toString(); next[i].totalSupplyAssets = tsa.toString()
@@ -63,6 +64,32 @@ export async function listProtocols(): Promise<{ markets: Market[]; bySymbol: { 
   return { markets, bySymbol: [...bySymbol.values()].sort((a, b) => b.borrowUsd - a.borrowUsd), updatedAt: marketsAt, index: indexProgress() }
 }
 
+/** Borrow totals for every stock-collateral market at a block tag. 'latest' uses the listProtocols cache; a past block
+ *  reads market() at that block through Multicall3, cached for 15 s per tag with the last eight tags kept. */
+const atCache = new Map<string, { at: number; value: Market[] }>()
+export async function marketsAtBlock(tag: BlockTag = 'latest'): Promise<Market[]> {
+  if (tag === 'latest') return (await listProtocols()).markets
+  const c = atCache.get(tag); if (c && Date.now() - c.at < 15_000) return c.value
+  const usdg = config.usdg.toLowerCase()
+  const list: Market[] = stockMarkets().map((m) => {
+    const t = tokenByAddress(m.collateralToken)!
+    return { marketId: m.marketId, symbol: t.symbol, token: t.address, loanToken: m.loanToken, loanSymbol: m.loanToken.toLowerCase() === usdg ? 'USDG' : (m.loanToken.toLowerCase() === config.weth.toLowerCase() ? 'WETH' : (tokenByAddress(m.loanToken)?.symbol ?? m.loanToken.slice(0, 8))), oracle: m.oracle, lltv: m.lltv, creationBlock: m.block }
+  })
+  const n = /^0x/.test(tag) ? Number(BigInt(tag)) : null
+  const live = list.filter((m) => n == null || m.creationBlock <= n)
+  const res = await multicallAt(live.map((m) => ({ to: config.morphoBlue, data: encodeFunctionData({ abi: morphoAbi, functionName: 'market', args: [m.marketId] }) })), tag)
+  res.forEach((r, i) => {
+    if (!r.success) return
+    const [tsa, , tba] = decodeFunctionResult({ abi: morphoAbi, functionName: 'market', data: r.returnData }) as readonly bigint[]
+    live[i].totalBorrowAssets = tba.toString(); live[i].totalSupplyAssets = tsa.toString()
+    if (live[i].loanSymbol === 'USDG') { live[i].borrowUsd = Number(tba) / 1e6; live[i].supplyUsd = Number(tsa) / 1e6 }
+  })
+  const value = live.sort((a, b) => (b.borrowUsd ?? 0) - (a.borrowUsd ?? 0))
+  atCache.set(tag, { at: Date.now(), value })
+  while (atCache.size > 8) atCache.delete(atCache.keys().next().value!)
+  return value
+}
+
 // ---- feed slot discovery --------------------------------------------------
 type FeedSlot = { aggregator: Address; slot: Hex; word: bigint; answer: bigint }
 const feedSlots = new Map<string, FeedSlot>()
@@ -71,14 +98,14 @@ async function discoverFeedSlot(feed: Address): Promise<FeedSlot | null> {
   const c = feedSlots.get(feed.toLowerCase()); if (c) return c
   const cur = await rpc<Hex>('eth_call', [{ to: feed, data: encodeFunctionData({ abi: feedAbi, functionName: 'latestRoundData' }) }, 'latest'])
   const [, answer] = decodeFunctionResult({ abi: feedAbi, functionName: 'latestRoundData', data: cur }) as readonly bigint[]
-  let tr: any = null
+  let tr: Record<string, { storage?: Record<string, string>; code?: string }> | null = null
   for (let attempt = 0; attempt < 3 && !tr; attempt++) {
-    tr = await rpc<any>('debug_traceCall', [{ to: feed, data: encodeFunctionData({ abi: feedAbi, functionName: 'latestRoundData' }) }, 'latest', { tracer: 'prestateTracer' }]).catch((e) => { console.error('trace feed', feed, e.message); return null })
+    tr = await rpc<Record<string, { storage?: Record<string, string>; code?: string }>>('debug_traceCall', [{ to: feed, data: encodeFunctionData({ abi: feedAbi, functionName: 'latestRoundData' }) }, 'latest', { tracer: 'prestateTracer' }]).catch((e) => { console.error('trace feed', feed, e.message); return null })
     if (!tr) await new Promise((r) => setTimeout(r, 1200))
   }
   if (!tr) return null
   const mask = (1n << 192n) - 1n
-  for (const [addr, st] of Object.entries<any>(tr)) {
+  for (const [addr, st] of Object.entries(tr)) {
     for (const [slot, val] of Object.entries<string>(st.storage ?? {})) {
       const w = BigInt(val)
       if ((w & mask) === answer && answer !== 0n) { const fs = { aggregator: addr as Address, slot: slot as Hex, word: w, answer }; feedSlots.set(feed.toLowerCase(), fs); return fs }
@@ -179,7 +206,7 @@ export async function drill(input: { scenario: string; target: string; param?: n
     const bs = borrowersByMarket.get(m.marketId) ?? []
     const n = 2 + bs.length
     const base = sim[0].calls.slice(k, k + n); const after = sim[1].calls.slice(k, k + n); k += n
-    const dec = (c: any, fn: 'price' | 'market' | 'position') => c.status === '0x1' ? decodeFunctionResult({ abi: fn === 'price' ? oracleAbi : morphoAbi, functionName: fn as any, data: c.returnData }) : null
+    const dec = (c: SimCall, fn: 'price' | 'market' | 'position') => c.status === '0x1' ? decodeFunctionResult({ abi: fn === 'price' ? oracleAbi : morphoAbi, functionName: fn as any, data: c.returnData }) : null
     const pB = dec(base[0], 'price') as bigint | null; let pA = dec(after[0], 'price') as bigint | null
     const pAraw = pA
     const mkB = dec(base[1], 'market') as readonly bigint[] | null; const mkA = dec(after[1], 'market') as readonly bigint[] | null
@@ -211,7 +238,7 @@ export async function drill(input: { scenario: string; target: string; param?: n
   }
   // evidence: which contracts the first market's oracle reads under the scenario
   try {
-    const tr = await rpc<any>('debug_traceCall', [{ to: ms[0].oracle, data: encodeFunctionData({ abi: oracleAbi, functionName: 'price' }) }, 'latest', { tracer: 'prestateTracer', stateOverrides: overrides }])
+    const tr = await rpc<Record<string, { storage?: Record<string, string>; code?: string }>>('debug_traceCall', [{ to: ms[0].oracle, data: encodeFunctionData({ abi: oracleAbi, functionName: 'price' }) }, 'latest', { tracer: 'prestateTracer', stateOverrides: overrides }])
     const reads = Object.keys(tr).filter((a) => tr[a].code && !/^0x(0{37}|a4b)/.test(a)).map((a) => ({ address: a as Address, label: labelFor(a) }))
     evidence.push({ oracle: ms[0].oracle, reads })
   } catch { /* tracing optional */ }
