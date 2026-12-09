@@ -18,7 +18,7 @@ Pink sheets were the paper that over-the-counter stock quotes used to be printed
 
 ## Running it
 
-You need Node 22 and a [Quicknode Robinhood Chain Mainnet](https://www.quicknode.com/chains/robinhood) endpoint, HTTP and WebSocket, with two add-ons enabled: **Stock Token API** (token registry, balances, oracle health, corporate actions, finality) and **Explorer API** (wallet transfer history). The app runs without them on plain RPC with reduced coverage.
+You need Node 22 and a [Quicknode Robinhood Chain Mainnet](https://www.quicknode.com/chains/robinhood) endpoint, HTTP and WebSocket, with two add-ons enabled: **Stock Token API** (token registry, balances, oracle health, corporate actions, finality) and **Explorer API** (wallet transfer history). The Stock Token API add-on is required for the token registry; the Explorer API add-on is optional and only affects wallet transfer history.
 
 ```sh
 cp .env.example .env     # paste your Quicknode endpoint URLs
@@ -79,11 +79,11 @@ The UI (`web/`) is Vite, React and Tailwind. It is set like a newspaper: Newsrea
 
 ## Where the data comes from
 
-All of it arrives through Quicknode. The add-on methods come first; raw reads are the fallback, and the page notes when it is on a fallback.
+All chain data arrives through one Quicknode endpoint; nothing else is called for chain state. The Stock Token API methods come first; raw reads over the same endpoint are the fallback where one exists, and the page notes when it is on a fallback.
 
 | Need | Source |
 |---|---|
-| Token list, names, multipliers, trading capabilities, feed addresses | Stock Token API `qn_getStockTokens` (fallback: Robinhood's asset list plus contract reads; Chainlink's directory adds the 24/7 feeds) |
+| Token list, names, multipliers, trading capabilities, feed addresses | Stock Token API `qn_getStockTokens` and `qn_getOracleHealth`, required |
 | Balances, oracle health, corporate actions, finality | Stock Token API `qn_getStockTokenBalances`, `qn_getOracleHealth`, `qn_getCorporateActions`, `qn_getTransactionFinality` (fallbacks: multicall, feed reads, ERC-7201 storage, the safe and finalized tags) |
 | Wallet transfer history | Explorer API `qn_getAssetTransfers` (fallback: the local collector's window) |
 | Live transfers and Morpho events | Quicknode Streams, or `eth_getLogs` on every head |

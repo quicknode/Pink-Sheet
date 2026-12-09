@@ -19,10 +19,5 @@ export const config = {
   multicall3: '0xcA11bde05977b3631167028862bE2a173976CA11' as const,
   // ERC-7201 namespace base for robinhood.storage.ERC20Rebase (shared by every stock token implementation)
   scaledUiStorageBase: 0x395525728d1d6f4af44d273368682dd92b28e7464d750ef3212d3cb7f5959d00n,
-  robinhoodAssetsApi: 'https://api.robinhood.com/rhj/assets',
-  chainlinkFeedsJson: 'https://reference-data-directory.vercel.app/feeds-robinhood-mainnet.json',
-  morphoGraphql: 'https://api.morpho.org/graphql',
   usingDemoRpc: !process.env.ROBINHOOD_RPC,
-  // Robinhood's public RPC, used only as a secondary source for historical block headers when the primary is a shared endpoint
-  publicRpc: 'https://rpc.mainnet.chain.robinhood.com',
 }

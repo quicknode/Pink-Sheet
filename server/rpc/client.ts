@@ -150,13 +150,7 @@ export function startFinalityTags() {
 const tsCache = new Map<number, number>()
 export async function blockTimestamp(n: number): Promise<number> {
   const c = tsCache.get(n); if (c) return c
-  let b: any = null
-  if (config.usingDemoRpc) {
-    // keep the shared endpoint's budget for state reads; headers can come from the public node
-    const res = await fetch(config.publicRpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getBlockByNumber', params: [hexBlock(n), false] }) }).then((r) => r.json()).catch(() => null)
-    b = res?.result ?? null
-  }
-  if (!b) b = await getBlock(hexBlock(n))
+  const b: any = await getBlock(hexBlock(n))
   const t = Number(b.timestamp); tsCache.set(n, t); return t
 }
 const blockAtCache = new Map<number, number>()
