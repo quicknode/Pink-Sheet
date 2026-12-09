@@ -343,7 +343,7 @@ A ticker is a destination, never a filter. Clicking a symbol goes to `/token/:sy
 
 ### 13.2 Tear sheet, `/token/:symbol`
 
-The route is `/token/NVDA` (uppercase symbol in the URL; lowercase input redirects to uppercase). Masthead and topline unchanged. The nav shows no active tab; instead a sixth, unlinked word "Companies" appears after Wallet in `ink-2` with the active marker (the 5px square and the 3px bar) and no hover state, only on this route. The edition control works as on Desk: the page honours the block for price, feed age, multiplier, Morpho positions and the in-flight window; the flow chart and the corporate action list do not, and say so (below).
+The route is `/token/NVDA` (uppercase symbol in the URL; lowercase input redirects to uppercase). Masthead and topline unchanged. The nav highlights Listings while a tear sheet is open; no extra tab or marker appears, so the nav never changes shape.
 
 ```
 [12] company header, 1px rule below, 24px padding bottom, 16px above the lead
@@ -438,4 +438,4 @@ Three routes, each with a short in-memory cache keyed by block (15s live), retur
 17. The tear sheet renders for every one of the listed symbols with a sentence headline, honours the edition for price, multiplier, Morpho and the in-flight window, says in one italic line what stays live, and shows the four empty states (no feed, no actions, no markets, no transfers) as specified.
 18. The Drill picker tile still selects on click; the "Tear sheet" line appears only on the selected tile and under the pointer, and does not select.
 19. Listings shows all tokens with no cap, loads sorted by Volume descending with the triangle on that column, filters by symbol or name with the count in the section header, and a sort or filter on the full table does not visibly lag; the one-second clock reaches only Pending countdowns.
-20. `/token/` with an unknown symbol shows the 404 lead with the Listings link, and the nav marks "Companies" on every tear sheet.
+20. `/token/` with an unknown symbol shows the 404 lead with the Listings link, and the nav highlights Listings on every tear sheet.
