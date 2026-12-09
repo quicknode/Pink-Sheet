@@ -41,6 +41,7 @@ function TearSheet({ symbol }: { symbol: string }) {
   return (
     <div className="flex flex-col gap-12">
       <div>
+        <Link to={{ pathname: '/listings', search: pinned ? `?edition=${block}` : '' }} className="t-label text-accent hover:text-ink inline-flex items-center gap-1.5 mb-4 no-underline"><span aria-hidden>←</span>All listings</Link>
         {t ? (
           <div className="flex items-end justify-between gap-6 pb-6 border-b border-rule">
             <div className="flex items-baseline gap-3 min-w-0">
@@ -145,7 +146,7 @@ function deck(sym: string, d: TokenPage, hasFeed: boolean) {
 
 const NotFound = ({ symbol }: { symbol: string }) => {
   const { data: status } = useFetch<Status>('/status', 0)
-  return <Lead kicker="Companies" headline={`No listing for ${symbol}`} deck={<>Robinhood Chain Mainnet lists {status ? num(status.tokens, 0) : 'its'} stock tokens. Check the symbol, or find it in the <Link to="/listings">Listings</Link>.</>} />
+  return <Lead kicker="Listings" headline={`No listing for ${symbol}`} deck={<>Robinhood Chain Mainnet lists {status ? num(status.tokens, 0) : 'its'} stock tokens. Check the symbol, or find it in the <Link to="/listings">Listings</Link>.</>} />
 }
 
 function InFlight({ symbol, data, live, pinned }: { symbol: string; data: TokenPage | null; live: import('../lib/api').FlightRow[] | null; pinned: boolean }) {
