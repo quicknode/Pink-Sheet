@@ -1,15 +1,21 @@
 import { DatabaseSync } from 'node:sqlite'
-import { existsSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { config } from '../config.js'
 
-// one-time migration from the app's old name: copy the old database (including its WAL) into the new file
-if (!existsSync(config.dbPath) && config.dbPath === 'pinksheet.db' && existsSync('nottingham.db')) {
-  const old = new DatabaseSync('nottingham.db'); old.exec(`vacuum into '${config.dbPath}'`); old.close()
-  console.log('migrated nottingham.db -> pinksheet.db')
-}
+mkdirSync(dirname(config.dbPath), { recursive: true })
 export const db = new DatabaseSync(config.dbPath)
+db.exec('pragma journal_mode = wal')
+// incremental auto-vacuum lets the hourly prune give pages back to the OS; switching it on needs one full VACUUM
+{
+  const mode = (db.prepare('pragma auto_vacuum').get() as any)?.auto_vacuum as number
+  if (mode !== 2) {
+    const t0 = Date.now()
+    db.exec('pragma auto_vacuum = incremental; vacuum;')
+    console.log(`db: enabled incremental auto_vacuum (one-time VACUUM took ${((Date.now() - t0) / 1000).toFixed(1)} s)`)
+  }
+}
 db.exec(`
-  pragma journal_mode = wal;
   create table if not exists transfers (
     txHash text not null, logIndex integer not null, block integer not null, ts integer not null,
     token text not null, symbol text not null, fromAddr text not null, toAddr text not null,
@@ -28,6 +34,7 @@ db.exec(`
     block integer not null, summary text not null, result text not null
   );
   create table if not exists meta (k text primary key, v text);
+  create table if not exists tags (ts integer primary key, head integer not null, safe integer not null, finalized integer not null);
 `)
 
 export const meta = {

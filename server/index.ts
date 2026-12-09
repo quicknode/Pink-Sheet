@@ -8,7 +8,7 @@ import { startHeads, startFinalityTags, onHead, latestHead, finalityTags, blockA
 import { meta } from './store/db.js'
 import { startRegistry, allTokens, tokenBySymbol, tokenByAddress, hasStockTokenApi, registryUpdatedAt } from './stock/registry.js'
 import { getStockTokenBalances, getOracleHealth, getTransactionFinality, getCorporateActions } from './stock/api.js'
-import { startFlight, inFlight, recent, transfersForTx, volume, priceCount, series, earliestTs } from './modules/flight.js'
+import { startFlight, inFlight, recent, transfersForTx, volume, priceCount, series, earliestTs, lastScannedBlock } from './modules/flight.js'
 import { drill, listProtocols, scenarios, drillHistory } from './modules/drill.js'
 import { walletEvents } from './modules/events.js'
 import { walletTransfers, explorerApiAvailable } from './modules/explorer.js'
@@ -16,6 +16,7 @@ import { startMorphoIndex, indexProgress, ingestFromStream as morphoIngest } fro
 import { logoFor, logoSources, forgetLogo } from './modules/logos.js'
 import { tokenPage, listings } from './modules/listings.js'
 import { ingestFromStream as flightIngest } from './modules/flight.js'
+import { startRetention, retentionInfo, lagAt, dbBytes } from './modules/retention.js'
 
 const app = new Hono()
 app.use('*', cors())
@@ -28,6 +29,22 @@ app.get('/api/status', (c) => c.json({
   stockTokenApi: hasStockTokenApi(), explorerApi: explorerApiAvailable(), pricedTokens: priceCount(), morphoIndex: indexProgress(), endpoint: endpointHealth, head: latestHead(), finality: finalityTags(), tokens: allTokens().length, registryUpdatedAt: registryUpdatedAt(),
 }))
 
+/** Liveness for Docker and the box: 200 while the head is fresh, 503 otherwise. */
+const startedAt = Date.now(); let streamsLastAt = 0
+app.get('/api/health', (c) => {
+  const head = latestHead(); const now = Math.floor(Date.now() / 1000)
+  const headAge = head ? now - head.timestamp : null
+  const scanned = lastScannedBlock(); const collectorLag = head && scanned ? head.number - scanned : null
+  const ok = headAge != null && headAge < 120 && allTokens().length > 0
+  return c.json({
+    ok, uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
+    head: head ? { number: head.number, ageSeconds: headAge } : null, finality: finalityTags(), collectorLagBlocks: collectorLag,
+    db: { path: config.dbPath, bytes: dbBytes() }, retention: retentionInfo(), morphoIndex: indexProgress(),
+    streams: { only: config.streamsOnly, lastDeliveryAt: streamsLastAt || null, delivering: streamsLastAt > 0 && Date.now() - streamsLastAt < 300_000 },
+    stockTokenApi: hasStockTokenApi(), endpoint: endpointHealth,
+  }, ok ? 200 : 503)
+})
+
 app.get('/api/tokens', (c) => c.json(allTokens().map((t) => ({ ...t, multiplier: t.multiplier.toString() }))))
 
 app.get('/api/desk', async (c) => {
@@ -36,7 +53,9 @@ app.get('/api/desk', async (c) => {
   if (n == null) {
     const [oh, actions] = await Promise.all([getOracleHealth(tag), getCorporateActions({ limit: 500 })])
     const fl = inFlight(60)
-    return c.json({ head: latestHead(), finality: finalityTags(), oracle: oh, inFlight: fl, actions: actions.actions.slice(0, 50), actionsTotal: actions.actions.length, volume: volume(3600), tokens: allTokens().length, historic: false })
+    const t = finalityTags(); const h = latestHead()
+    const finalityLag = t && h ? { blocks: h.number - t.finalized, sampledAt: Math.floor(t.at / 1000), available: true } : { blocks: 0, sampledAt: 0, available: false }
+    return c.json({ head: h, finality: t, finalityLag, oracle: oh, inFlight: fl, actions: actions.actions.slice(0, 50), actionsTotal: actions.actions.length, volume: volume(3600), tokens: allTokens().length, historic: false })
   }
   // a past edition: head, tags, in-flight window, volume and actions all read relative to that block
   const [oh, actions, raw] = await Promise.all([getOracleHealth(tag), getCorporateActions({ limit: 500 }), getBlock(hexBlock(n))])
@@ -46,7 +65,8 @@ app.get('/api/desk', async (c) => {
   const fl = inFlight(60, n)
   const first = earliestTs(); const volumeAvailable = first != null && head.timestamp - 3600 >= first
   const past = actions.actions.filter((a) => a.effectiveAt <= head.timestamp)
-  return c.json({ head, finality, oracle: oh, inFlight: fl, actions: past.slice(0, 50), actionsTotal: past.length, volume: volumeAvailable ? volume(3600, head.timestamp) : [], volumeAvailable, tokens: allTokens().length, historic: true })
+  const finalityLag = lagAt(head.timestamp)
+  return c.json({ head, finality, finalityLag, oracle: oh, inFlight: fl, actions: past.slice(0, 50), actionsTotal: past.length, volume: volumeAvailable ? volume(3600, head.timestamp) : [], volumeAvailable, tokens: allTokens().length, historic: true })
 })
 
 app.get('/api/flight', (c) => c.json(inFlight(Number(c.req.query('limit') ?? 200))))
@@ -128,7 +148,7 @@ app.post('/webhooks/streams', async (c) => {
   const items: any[] = Array.isArray(payload) ? payload : [payload]
   const logs: any[] = items.flatMap((x) => Array.isArray(x) ? x : (x?.logs ?? []))
   if (!logs.length) return c.json({ ok: true, logs: 0 })
-  await flightIngest(logs); morphoIngest(logs)
+  await flightIngest(logs); morphoIngest(logs); streamsLastAt = Date.now()
   return c.json({ ok: true, logs: logs.length })
 })
 
@@ -147,7 +167,9 @@ async function main() {
   console.log(`pink sheet server: rpc=${config.usingDemoRpc ? 'docs-demo' : 'configured endpoint'} wss=${config.wss ? 'yes' : 'no'}`)
   setBlockAtPersistence({ get: (t) => { const v = meta.get(`blockAt:${t}`); return v ? Number(v) : undefined }, set: (t, b) => meta.set(`blockAt:${t}`, String(b)) })
   await startRegistry()
-  startHeads(); startFinalityTags(); startFlight(); startMorphoIndex()
+  startHeads(); startFinalityTags(); startFlight(); startMorphoIndex(); startRetention()
+  if (config.demoScheduled) console.log(`DEMO_SCHEDULED: synthetic ${config.demoScheduled.symbol} action in ${config.demoScheduled.minutes} min (dev only)`)
+  console.log(`retention: ${config.retentionDays} days`)
   serve({ fetch: app.fetch, port: config.port }, (i) => console.log(`listening on http://localhost:${i.port}`))
 }
 main().catch((e) => { console.error(e); process.exit(1) })

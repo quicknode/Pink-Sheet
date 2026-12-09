@@ -20,6 +20,8 @@ const ins = db.prepare('insert or ignore into transfers(txHash, logIndex, block,
 let prices = new Map<string, { usd: number; multiplier: bigint }>()   // by token address (lowercase)
 let scanning = false
 let lastScanned = Number(meta.get('flight.lastScanned') ?? 0)
+/** Highest block the log collector has scanned (0 before the first scan). */
+export const lastScannedBlock = () => lastScanned
 const BACKFILL_BLOCKS = 60 * 60 * 10 * 2   // ~2 hours at 10 blocks/s on first start
 
 const fillUsd = db.prepare('update transfers set usd = shares * ? where token = ? and usd is null')

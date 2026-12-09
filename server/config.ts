@@ -9,6 +9,10 @@ export const config = {
   streamsSecret: process.env.STREAMS_SECRET || '',
   // when a Stream delivers transfers, the collector stops polling eth_getLogs
   streamsOnly: process.env.STREAMS_ONLY === '1',
+  // transfers and tag samples older than this are pruned every hour; past editions beyond it are "not available"
+  retentionDays: Math.max(1, Number(process.env.RETENTION_DAYS || 4)),
+  // dev only: "SYMBOL:MINUTES" injects one synthetic scheduled corporate action, never persisted
+  demoScheduled: parseDemo(process.env.DEMO_SCHEDULED),
   chainId: 4663,
   dbPath: process.env.DB_PATH || 'pinksheet.db',
   // contracts on Robinhood Chain mainnet
@@ -20,4 +24,10 @@ export const config = {
   // ERC-7201 namespace base for robinhood.storage.ERC20Rebase (shared by every stock token implementation)
   scaledUiStorageBase: 0x395525728d1d6f4af44d273368682dd92b28e7464d750ef3212d3cb7f5959d00n,
   usingDemoRpc: !process.env.ROBINHOOD_RPC,
+}
+if (config.streamsOnly && !config.streamsSecret) throw new Error('STREAMS_ONLY=1 requires STREAMS_SECRET: the webhook is the only transfer source in that mode and must be authenticated')
+
+function parseDemo(v: string | undefined): { symbol: string; minutes: number } | null {
+  const m = v?.match(/^([A-Za-z0-9.]{1,12}):(\d{1,5})$/); if (!m) return null
+  return { symbol: m[1].toUpperCase(), minutes: Number(m[2]) }
 }

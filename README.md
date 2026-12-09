@@ -37,15 +37,29 @@ The first start builds an index of Morpho Blue markets and borrowers from the ch
 
 ## Deploying
 
-The server keeps a SQLite file and a stream of heads open, so it needs a host that stays on. `npm run start` runs it; put any reverse proxy that compresses responses in front of `/api/*`. The UI is a static Vite build (`npm run build`, output in `web/dist`) that expects `/api` on the same origin, so serve it from the same proxy or rewrite `/api` to the server.
+Two halves, deployed separately, the same shape as [Styx](https://github.com/quicknode/Styx).
 
-Transfers and Morpho events can arrive through a [Quicknode Stream](https://www.quicknode.com/streams) instead of `eth_getLogs` polling once the server has a public URL:
+**The API on a box.** It keeps a WebSocket open and a SQLite file on disk, so it needs a host that stays on. One container from the `Dockerfile`, API only:
 
 ```sh
-QN_API_KEY=... STREAMS_WEBHOOK_URL=https://your-host/webhooks/streams STREAMS_SECRET=... node scripts/create-stream.mjs
+cp .env.example .env            # the Quicknode endpoint
+docker compose up -d --build    # listens on 127.0.0.1:8790, data on the pinksheet-data volume
+curl -s localhost:8790/api/health
 ```
 
-or from the CLI, `qn stream create --network robinhood-mainnet --dataset logs --filter-file scripts/streams-filter.js --filter-language javascript --webhook <url> --end -1`. `qn stream test-filter` checks the filter against any block first. Set `STREAMS_ONLY=1` to stop the polling collector once the Stream is delivering.
+Put any reverse proxy that compresses responses in front of it; only `/api/*` and `/webhooks/*` need to be reachable. `GET /api/health` returns 200 while the head is fresh and 503 otherwise, with the collector lag, the database size, the retention settings and whether a Stream is delivering. Transfers and tag samples older than `RETENTION_DAYS` (default 4) are pruned every hour and the file is vacuumed incrementally, so disk use stays flat at roughly 350 MB a day of retention.
+
+**The web on Vercel.** `vercel.json` builds `web/` and `middleware.ts` proxies every `/api` request to the box. Set `PINKSHEET_API_ORIGIN` in the Vercel project to the box's public origin (for example `https://api.example.com`). Browsers only ever talk to Vercel, so the box's address stays out of the page and out of this repository. The proxy streams, so the live updates at `/api/stream` pass through.
+
+**Then Streams.** Once the box has a public URL, deliver transfers and Morpho events through a [Quicknode Stream](https://www.quicknode.com/streams) instead of polling `eth_getLogs` on every head:
+
+```sh
+QN_API_KEY=... STREAMS_WEBHOOK_URL=https://api.example.com/webhooks/streams STREAMS_SECRET=... node scripts/create-stream.mjs
+```
+
+or from the CLI, `qn stream create --network robinhood-mainnet --dataset logs --filter-file scripts/streams-filter.js --filter-language javascript --webhook https://api.example.com/webhooks/streams --end -1`; `qn stream test-filter` checks the filter against any block first. The webhook checks the `x-pinksheet-secret` header against `STREAMS_SECRET`. When `/api/health` shows `streams.delivering: true`, set `STREAMS_ONLY=1` (which requires `STREAMS_SECRET`) and restart to stop the polling collector.
+
+**Without Docker.** `npm run build:server` compiles the server to `dist/` and `npm run start` runs it with plain Node; `npm run build` produces the static web in `web/dist`, which expects `/api` on the same origin.
 
 ## How it is built
 
@@ -60,6 +74,7 @@ The UI (`web/`) is Vite, React and Tailwind. It is set like a newspaper: Newsrea
 | Route | What it returns |
 |---|---|
 | `GET /api/status` | Chain, endpoint capabilities, head, finality tags, token count |
+| `GET /api/health` | Liveness: 200 while the head is fresh, 503 otherwise; collector lag, db size, retention, Streams delivery |
 | `GET /api/tokens` | The stock token registry: addresses, names, multipliers, feeds, trading capabilities |
 | `GET /api/desk?block=` | The front page: head, tags, oracle health, value in flight, last-hour volume, corporate actions. With `block`, the same read at that block where the data allows it |
 | `GET /api/series?minutes=&symbol=&block=` | Per-minute transfer flow for the chart, chain-wide or for one token |
@@ -107,7 +122,7 @@ Dividends a wallet received. Several blocks share one timestamp, so the gain is 
 
 The drill. Morpho values a position as collateral × `oracle.price()`. Collateral is stored in raw units and Chainlink quotes one share, so a split multiplies the multiplier and divides the price while the real exposure stays put. The drill overrides the three multiplier slots and the aggregator's latest transmission word (the answer in the low 192 bits, the two timestamps above it, found with `debug_traceCall`) inside one `eth_simulateV1` block, then re-runs each market's own oracle and recomputes every borrower's LTV against the market's LLTV. Oracles come out three ways and the finding names each: they **adjust** (they read `uiMultiplier()`), they **halt** (they revert with `ImplausibleUiMultiplier`, which freezes the market and its borrowers), or they **misprice** (they move by the full ratio). A `debug_traceCall` with the same overrides lists the contracts the oracle actually read, so the finding can be checked.
 
-Editions. The dateline carries the block and time the page was read at. Choosing a past block or an Eastern time re-reads the Desk and the Wallet at that block: balances and prices come from the chain at that height, the in-flight window is rebuilt from the collector's record, and the headline switches to the past tense. The finality lag at a past block is not recorded anywhere, so the paper says "not recorded for past editions" rather than inventing one. Settlement, corporate actions and the drill have no block parameter in the API, so those pages stay live and say so.
+Editions. The dateline carries the block and time the page was read at. Finality tags are sampled once a minute, so a past edition within the retention window can report the lag that was true at its block. Choosing a past block or an Eastern time re-reads the Desk and the Wallet at that block: balances and prices come from the chain at that height, the in-flight window is rebuilt from the collector's record, and the headline switches to the past tense. Before the tag samples began, or beyond the retention window, the finality lag is not known, so the paper says "not recorded for past editions" rather than inventing one. Settlement, corporate actions and the drill have no block parameter in the API, so those pages stay live and say so.
 
 ## The pages
 
@@ -157,7 +172,7 @@ Every ticker in the paper is a link to its tear sheet at `/token/SYMBOL`: the co
 
 ## What we refused to do
 
-No invented history. The finality lag at a past block is not on chain, so a past edition does not show one. No guessed logos: a mark the resolver cannot verify becomes a lettered box rather than someone else's company. No third-party indexer: the Morpho index is built from the endpoint, so the drill answers from the same chain state the rest of the page reads. And no decoration doing the work of hierarchy: when a number matters it is set larger, not coloured.
+No invented history. Where the finality lag at a past block was not sampled, a past edition does not show one. No guessed logos: a mark the resolver cannot verify becomes a lettered box rather than someone else's company. No third-party indexer: the Morpho index is built from the endpoint, so the drill answers from the same chain state the rest of the page reads. And no decoration doing the work of hierarchy: when a number matters it is set larger, not coloured.
 
 ## Layout of the repo
 
@@ -174,6 +189,7 @@ server/
     events.ts       dividends and splits received by a wallet
     explorer.ts     Explorer API transfer history
     logos.ts        company mark resolver
+    retention.ts    hourly prune, tag samples, lag at a past block
     listings.ts     tear sheet and listings reads
   store/db.ts       SQLite tables
 web/src/

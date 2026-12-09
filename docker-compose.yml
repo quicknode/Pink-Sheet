@@ -1,0 +1,17 @@
+# docker compose up -d --build
+services:
+  pinksheet:
+    build: .
+    container_name: pinksheet
+    restart: unless-stopped
+    env_file: .env            # the Quicknode endpoint, never committed
+    environment:
+      - PORT=8790
+      - DB_PATH=/app/data/pinksheet.db
+    ports:
+      - "127.0.0.1:8790:8790" # put a reverse proxy with compression in front; only /api/* and /webhooks/* need to be public
+    volumes:
+      - pinksheet-data:/app/data
+    mem_limit: 1g
+volumes:
+  pinksheet-data:

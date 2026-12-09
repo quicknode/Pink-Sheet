@@ -169,8 +169,22 @@ export async function getTransactionFinality(txHash: Hex): Promise<Finality> {
   return { txHash, stage, blockNumber: n, blockHash: rcpt.blockHash, estimates: null, warnings: ['STOCK_TOKEN_API_OFF', 'POSTED_STAGE_ASSUMED'], source: 'rpc' }
 }
 
-export type CorporateAction = { token: Address; symbol: string; effectiveAt: number; blockNumber?: number | null; txHash?: Hex | null; oldMultiplier: string; newMultiplier: string; ratio: string; type: string; typeSource: string; status?: string; match?: string; scheduled: boolean }
+export type CorporateAction = { token: Address; symbol: string; effectiveAt: number; blockNumber?: number | null; txHash?: Hex | null; oldMultiplier: string; newMultiplier: string; ratio: string; type: string; typeSource: string; status?: string; match?: string; scheduled: boolean; synthetic?: boolean }
+/** Dev-only fixture: one synthetic scheduled action (ratio 1.5), effective a fixed number of minutes after the server started. Never persisted. */
+const demoEffectiveAt = config.demoScheduled ? Math.floor(Date.now() / 1000) + config.demoScheduled.minutes * 60 : 0
+function withDemoAction(list: CorporateAction[]): CorporateAction[] {
+  const d = config.demoScheduled; if (!d) return list
+  const t = allTokens().find((x) => x.symbol === d.symbol); if (!t) return list
+  const old = t.multiplier; const next = (old * 3n) / 2n
+  const synthetic: CorporateAction = { token: t.address, symbol: t.symbol, effectiveAt: demoEffectiveAt, blockNumber: null, txHash: null, oldMultiplier: formatDecimal18(old), newMultiplier: formatDecimal18(next), ratio: '1.5', type: 'FORWARD_SPLIT', typeSource: 'SYNTHETIC', status: 'SCHEDULED', scheduled: demoEffectiveAt > Date.now() / 1000, synthetic: true }
+  return [synthetic, ...list.filter((a) => !(a.token.toLowerCase() === t.address.toLowerCase() && a.effectiveAt === demoEffectiveAt))]
+}
+
 export async function getCorporateActions(opts: { addresses?: Address[]; limit?: number; cursor?: string } = {}): Promise<{ actions: CorporateAction[]; nextCursor: string | null; source: 'api' | 'rpc' }> {
+  const r = await getCorporateActionsRaw(opts)
+  return config.demoScheduled ? { ...r, actions: withDemoAction(r.actions) } : r
+}
+async function getCorporateActionsRaw(opts: { addresses?: Address[]; limit?: number; cursor?: string } = {}): Promise<{ actions: CorporateAction[]; nextCursor: string | null; source: 'api' | 'rpc' }> {
   if (hasStockTokenApi()) {
     const r = await rpc<any>('qn_getCorporateActions', [{ limit: opts.limit ?? 200, ...(opts.addresses ? { addresses: opts.addresses } : {}), ...(opts.cursor ? { cursor: opts.cursor } : {}) }])
     const list: any[] = r.actions ?? r.items ?? []
