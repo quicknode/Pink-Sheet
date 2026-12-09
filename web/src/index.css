@@ -50,9 +50,6 @@
   .tab-active::after { background: var(--color-ink); }
   .tab-active::before { content: ""; position: absolute; left: -12px; top: 18px; width: 5px; height: 5px; background: var(--color-ink); }
   /* the unlinked "Companies" marker shown on tear sheets */
-  .tab-marker { @apply t-label text-ink-2 pt-[14px] pb-[11px] whitespace-nowrap relative; }
-  .tab-marker::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: var(--color-ink); }
-  .tab-marker::before { content: ""; position: absolute; left: -12px; top: 18px; width: 5px; height: 5px; background: var(--color-ink); }
   /* tickers are destinations: ink, accent on hover, never underlined */
   .ticker { color: var(--color-ink); text-decoration: none; }
   .ticker:hover { color: var(--color-accent); text-decoration: none; }

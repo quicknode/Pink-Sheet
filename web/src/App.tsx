@@ -27,6 +27,7 @@ export default function App() {
   const set = useCallback((b: number | null) => { const n = new URLSearchParams(window.location.search); if (b == null) n.delete('edition'); else n.set('edition', String(b)); setSp(n) }, [setSp])
   const scrub = useMemo(() => ({ block, set }), [block, set])
   const loc = useLocation()
+  const onTearSheet = loc.pathname.startsWith('/token/')
   const search = block != null ? `?edition=${block}` : ''
   return (
     <HeadContext.Provider value={live.head}>
@@ -41,8 +42,7 @@ export default function App() {
               </header>
               <div className="h-1 border-b border-ink" />
               <nav className="flex justify-center gap-[44px] border-b border-rule">
-                {nav.map((n) => <NavLink key={n.to} to={{ pathname: n.to, search }} end className={({ isActive }) => `tab ${isActive ? 'tab-active' : ''}`}>{n.label}</NavLink>)}
-                {loc.pathname.startsWith('/token/') && <span className="tab-marker" aria-current="page">Companies</span>}
+                {nav.map((n) => <NavLink key={n.to} to={{ pathname: n.to, search }} end className={({ isActive }) => `tab ${isActive || (n.to === '/listings' && onTearSheet) ? 'tab-active' : ''}`}>{n.label}</NavLink>)}
               </nav>
               <main className="fade-in pt-8" key={loc.pathname}>
                 <Routes>
