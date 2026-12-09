@@ -34,7 +34,8 @@ export async function prune() {
 const insTag = db.prepare('insert or replace into tags(ts, head, safe, finalized) values (?,?,?,?)')
 function sampleTags() {
   const h = latestHead(); const t = finalityTags(); if (!h || !t) return
-  insTag.run(Math.floor(Date.now() / 1000), h.number, t.safe, t.finalized)
+  try { insTag.run(Math.floor(Date.now() / 1000), h.number, t.safe, t.finalized) }
+  catch (e) { console.error('tags sample skipped', (e as Error).message) } // a busy database (another instance vacuuming) must not take the process down
 }
 
 /** The lag that was true at a moment: the nearest sample at or before `ts`, if one exists within 10 minutes of it. */

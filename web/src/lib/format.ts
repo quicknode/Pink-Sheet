@@ -50,6 +50,12 @@ export const dtDay = (unix: number) => new Date(unix * 1000).toLocaleString('en-
 export const dtFull = (unix: number) => new Date(unix * 1000).toLocaleString('en-US', { timeZone: ET, weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }) + ' ET'
 export const timeOnly = (unix: number) => new Date(unix * 1000).toLocaleTimeString('en-US', { timeZone: ET, hour: 'numeric', minute: '2-digit' })
 /** Dateline: "Monday 7 December 2026 · 9:21 PM ET" */
+/** Phone dateline: "Mon 7 Dec · 9:21 PM ET". */
+export const dateShort = (unix: number) => {
+  const d = new Date(unix * 1000)
+  const day = d.toLocaleDateString('en-GB', { timeZone: ET, weekday: 'short', day: 'numeric', month: 'short' }).replace(/,/g, '')
+  return `${day} · ${timeOnly(unix)} ET`
+}
 export const dateline = (unix: number) => {
   const d = new Date(unix * 1000)
   const day = d.toLocaleDateString('en-GB', { timeZone: ET, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).replace(',', '')

@@ -439,3 +439,199 @@ Three routes, each with a short in-memory cache keyed by block (15s live), retur
 18. The Drill picker tile still selects on click; the "Tear sheet" line appears only on the selected tile and under the pointer, and does not select.
 19. Listings shows all tokens with no cap, loads sorted by Volume descending with the triangle on that column, filters by symbol or name with the count in the section header, and a sort or filter on the full table does not visibly lag; the one-second clock reaches only Pending countdowns.
 20. `/token/` with an unknown symbol shows the 404 lead with the Listings link, and the nav highlights Listings on every tear sheet.
+
+## 14. Responsive layout (version 4.2 addendum)
+
+The paper must read on a tablet and a phone without becoming an app. The rules above hold at desktop width unchanged; this section only adds what changes below it. The identity survives three things: the masthead stays a serif masthead, the lead stays a sentence, and the tables stay tables set to the point. What gives way is width: columns stack, ledgers scroll sideways inside their own band, and tertiary columns are dropped before anything is squeezed.
+
+### 14.1 Breakpoints
+
+Three widths. Everything is designed at one reference size per width and checked at the edges.
+
+| Width | Name | Reference | Tailwind |
+|---|---|---|---|
+| ≥ 1280 | desktop | 1440 (unchanged, sections 1 to 13 apply as written) | `xl:` and up (Tailwind `xl` = 1280) |
+| 768 to 1279 | tablet | 1024 | `md:` to `xl:` (Tailwind `md` = 768) |
+| < 768 | phone | 390 | base styles (mobile first) |
+
+Mobile first: base classes describe the phone, `md:` overrides describe the tablet, `xl:` overrides restore the desktop. The existing desktop markup becomes the `xl:` layer; nothing at desktop changes pixel for pixel. Tailwind's default `lg` (1024) is used for one thing only: the secondary-column breakpoint in tables (14.4). No custom breakpoints are added. `useWide()` keeps its 1366 query for the five-column feed board; add `useMedia('(min-width: 768px)')` and `useMedia('(min-width: 1024px)')` (the same hook, renamed to take any query) for the places where markup must change rather than CSS.
+
+Page padding: 32px desktop (as today), 24px tablet, 16px phone. The 1320px max width and the 12-column grid stay at desktop. At tablet the grid becomes 12 columns at 20px gutters; the column rules stay. At phone there is one column and no column rules.
+
+Touch targets: every clickable row, tab, sort header, link in a dateline, tick, picker tile and button measures at least 44px tall on phone and tablet; rows that are 32px at desktop become 44px on phone (14.4). Desktop sizes are untouched.
+
+No horizontal page scroll at any width. The only horizontally scrollable elements are the nav row on phone and the ledger bands in 14.4; both are their own overflow containers, and the `html`/`body` never scroll sideways. This is a reviewer check (14.13, item 1).
+
+### 14.2 Masthead, dateline, nav
+
+**Dateline (topline).** Stays sticky and 1px-ruled at every width.
+
+- Desktop: unchanged.
+- Tablet: one line. Left: "Block n · date · time · Read a past edition". Right: the live dot and "Live" only; "Head n" and "Final lag n" are dropped on tablet (they are the key figures' job). Height 40px.
+- Phone: two lines, 56px tall. Line one, `t-small`: "Block n · Mon 7 Dec · 9:21 PM ET", with the live dot at the far right (dot only, no word; the word appears as a `title`). Line two, `t-small`: "Read a past edition" as the accent link, left-aligned. "Robinhood Chain Mainnet" is dropped from the phone dateline (it is in the subtitle under the masthead). When pinned, line one reads "Edition: block n · Mon 7 Dec" in `red` and line two reads "Change edition · Back to live". Date format on phone is `dateShort`: weekday abbreviated, day, month abbreviated, no year.
+
+**Masthead.**
+
+| Width | `t-masthead` | padding above / below | subtitle |
+|---|---|---|---|
+| desktop | 60 / 60 | 22 / 10 | as today, 120px rules either side |
+| tablet | 48 / 48 | 18 / 8 | as today, 64px rules |
+| phone | 36 / 40 | 14 / 6 | `t-label` 10px, "STOCK TOKEN BACK OFFICE", one line, 24px rules; "Robinhood Chain Mainnet" moves to a second `t-small` `ink-2` line under it |
+
+The double rule under the masthead stays at every width.
+
+**Nav.** Six items at every width; the active marker (5px square before the word, 3px bar under it) stays.
+
+- Desktop: unchanged, centred, 44px apart.
+- Tablet: centred, 28px apart, same type.
+- Phone: a single row that scrolls horizontally inside its own container (`overflow-x: auto`, `scrollbar-width: none`, `-webkit-overflow-scrolling: touch`), left-aligned with 16px padding, items 24px apart, each item 44px tall (padding 14px top, 11px bottom, as today, plus the row is `min-height: 44px`). The active item is scrolled into view on route change (`scrollIntoView({ inline: 'center', block: 'nearest' })`, once, in an effect). The right edge of the row shows a 24px solid `paper` overlay fading nothing: a plain `paper` block 24px wide with the last 1px as `rule`, which reads as "the row continues" without a gradient. When the row is scrolled to the end the overlay is hidden (an `IntersectionObserver` on a sentinel after the last tab). The row's bottom `rule` runs the full width of the page, not just the scrolled content.
+
+**Back link on tear sheets** ("← All listings"): unchanged in style; on phone it sits on its own line above the company header with 12px below.
+
+### 14.3 Lead and figures
+
+**Stacking order** (phone and tablet are the same order; tablet keeps a two-column grid where noted).
+
+| Page | Order |
+|---|---|
+| Desk | Lead → Key figures → Transfer flow (chart, caption, pull figures) → Last hour by token → In flight now → Corporate actions → Price feeds |
+| Flight | Lead → stage pull figures → Look up a transaction box → Departures |
+| Events | Lead → Key figures → Notice box (when scheduled) → Notices |
+| Drill | pull figures → Stress test form → Finding → Previous findings |
+| Wallet | Statement of account box → Lead → Key figures → Positions → Dividends and splits → Transfers |
+| Listings | Lead → Find a listing box → All listings |
+| Tear sheet | back link → company header → Lead → Key figures → Transfer flow → In flight → Corporate actions → Lending → Contract |
+
+Tablet keeps two columns for the first band on Desk, Events, Wallet, Listings and the tear sheet: `col-span-8` becomes `md:col-span-7`, the sidebar `md:col-span-5`; the Desk's third column (Last hour by token) drops under the lead at full width. Every later band stacks to one column on tablet except Flight's lead + lookup box (7 + 5) and Drill's form + finding (5 + 7). Phone is one column everywhere.
+
+**Lead.** `t-headline` 36 / 40 desktop, 30 / 36 tablet, 24 / 30 phone (`opsz 36` on phone). Deck 17 / 26 desktop and tablet, 16 / 24 phone. Max width 62ch stays. Kicker unchanged.
+
+**Key figures.** Desktop: the sidebar column as today. Tablet: the sidebar column as today when it has a column; when the band has stacked, a 2-column grid of cells with 1px `rule` between rows and a 1px `rule` column divider. Phone: a 2-column grid; the hero cell spans both columns. Cell padding 10px top, 10px bottom on phone. Values: `t-display` 44 → 36 / 40 on tablet → 28 / 32 on phone; `t-figure` 26 → 24 / 30 on tablet → 22 / 28 on phone. Notes stay `t-small`, right-aligned, max two lines; on phone they are left-aligned under the value. Labels unchanged.
+
+**Pull figures.** Desktop: one row. Tablet: one row (four cells still fit at 1024 and 768 in a full-width band; in a 7-column band they become 2×2). Phone: 2×2, 1px `rule` between the two rows, the left cell of each row has no left padding, 10px padding all round. The Flight stage row (four stages) and the Drill row (four figures) follow the same rule. A five-cell pull row (the Drill finding summary) is 3 + 2 on phone with the last row's cells spanning 3 and 3 of a 6-column grid, so nothing is orphaned at a different width.
+
+**Value sizes on phone are the only new type sizes.** Add three utilities and nothing else: `t-headline-m` (24 / 30, `opsz 36`), `t-display-m` (28 / 32, `opsz 48`), `t-figure-m` (22 / 28, `opsz 28`). Tablet uses `t-headline-t` (30 / 36, `opsz 40`), `t-display-t` (36 / 40, `opsz 60`), `t-figure-t` (24 / 30, `opsz 32`). Six responsive sizes, applied through the breakpoint prefixes on the same elements (`t-headline-m md:t-headline-t xl:t-headline`). Body, label, small, deck (except the phone 16 / 24 deck, named `t-deck-m`), caption and brief sizes do not change. Tabular numerals everywhere, unchanged.
+
+### 14.4 Tables
+
+Three mechanisms, applied in this order: drop tertiary columns under 768, drop secondary columns under 1024, and, if the essential columns still do not fit, scroll the table sideways inside a band. A column is never squeezed below its `W` width and never clips its content; that rule is absolute at every width.
+
+**Column classes.** Each `Cols`/`Th`/`td` column gets a class: `essential` (always), `secondary` (`hidden lg:table-cell`, so shown from 1024), `tertiary` (`hidden md:table-cell`, so shown from 768). Hiding is by class on the `col`, `th` and `td` of that column, so `table-layout: fixed` keeps working. The `Cols` component takes an optional per-column class, `Th` and the row components take the same; the width array stays the single source of widths.
+
+| Table | Essential | Secondary (≥1024) | Tertiary (≥768) |
+|---|---|---|---|
+| Desk · Last hour by token | Symbol, Value | Share (bar) | Transfers |
+| Desk · In flight now | Token, USD, Stage | Shares, Age | To, Block |
+| Desk · Price feeds | Symbol, Last, Status | Age | — |
+| Flight · Departures (Ledger with token) | Token, USD, Stage, R·P·C·F | Shares, Age, Block | From, To |
+| Tear sheet · In flight (Ledger without token) | USD, Stage, R·P·C·F, Age | Shares, Block | From, To |
+| Events · Notices | Token, Type, Effective, Share impact | Source, Ratio | Block, Old mult., New mult. |
+| Drill · Previous findings | When, Token, Liquidatable, At risk | Scenario, Borrowers | Markets, Block |
+| Drill · Finding markets | Pair, Oracle, Liquidatable, At risk | LLTV, Price, Borrowers | Market |
+| Drill · Borrowers (expanded market) | Borrower, LTV after, Status | LTV before, Debt | Collateral |
+| Wallet · Positions | Token, Shares, Value | Price, Price age, Drill link | Raw, Multiplier |
+| Wallet · Transfers | Token, Dr / Cr, USD, Stage | Shares, When | Counterparty, R·P·C·F |
+| Listings · All listings | Token, Last, Volume | Status, Transfers, Morpho debt | Age, Multiplier, Pending |
+| Tear sheet · Lending | Market, LLTV, Debt | Borrowers, Loan | Created |
+| Tear sheet · Contract (two-column label/value list) | all rows | — | — (values wrap to a second line on phone) |
+
+Dropped columns are not lost: on phone every ledger row still opens its ticket (which shows block, from, to, shares), every token row opens its tear sheet, and the Listings row opens the tear sheet, so the hidden figures are one tap away. The section header's right slot on phone adds nothing; the hidden-column rule is silent.
+
+**Fit check.** At 390px with 16px padding the table has 358px. Essential widths from `W` must sum to at most 358 with the token column at a reduced `W.symbolM` of 112 (logo, symbol, no company name on phone: the name is hidden under 768 inside `TokenCell`, which keeps the cell one line). Tables whose essentials exceed 358 use the band:
+
+- Departures: 112 + 104 + 88 + 88 = 392 → band.
+- Tear sheet In flight: 104 + 88 + 88 + 64 = 344 → fits.
+- Notices: 112 + 160 + 176 + 96 = 544 → band; alternatively Effective uses the `dateShort` format in a `W.whenM` 96 column on phone, which brings it to 464, still a band.
+- Finding markets: Pair 96 + Oracle 88 + Liq 120 + At risk 88 = 392 → band.
+- Wallet Transfers: 112 + 56 + 104 + 88 = 360 → band (by 2px; take it).
+- Listings: 112 + 88 + 104 = 304 → fits.
+- Everything else fits.
+
+**The band.** A table that does not fit sits inside a `div.band`: `overflow-x: auto`, `-webkit-overflow-scrolling: touch`, `scrollbar-width: thin`, bleeding to the page edge on phone (negative 16px margins, 16px inner padding, so the first column starts at the page margin and the rule runs edge to edge). The table inside has `min-width` equal to the sum of its shown columns, so columns keep their `W` widths and the band scrolls. The first column (Token, or USD on the token-less ledger) is `position: sticky; left: 0` with `background: paper` (row hover sets `paper-2` on the sticky cell too), so the reader always knows which row they are on. The right edge of the band carries the same 24px solid `paper` overlay as the nav, hidden when scrolled to the end. No shadows, no gradients. `position: sticky` inside a scroll container is allowed here and nowhere else; performance rule 11 is amended to say "no sticky except the topline and the first column of a band".
+
+**Row height and type.** Desktop rows stay 32px (dense 28px). Tablet rows 36px. Phone rows 44px with `t-body` at 13px (unchanged) and the header row 28px. Dense tables (price feeds, Listings) are 40px on phone. Padding between cells stays 8px. Stage words, tick boxes, ages, and bars are unchanged in size.
+
+**Sortable headers** stay at every width and remain buttons; the triangle and `paper-2` behave as at desktop. On phone, a long header ("Liquidatable", "Share impact") may wrap to two lines in a 28px → 40px header row; the header row grows, the columns do not.
+
+**Inline ticket on phone and tablet.** The ticket keeps its place under the row and its `paper-2` band. Tablet: the 8 + 4 grid becomes a single column with the transfers list under the stages. Phone: the meta line ("Tx … · Block … · L1 confirmations · Explorer") wraps freely in `t-small`; the four stage cells become a 2×2 grid, each cell 64px tall, 1px `rule` between the rows and a 1px `rule` column divider, with the stage word at `t-figure-m` when reached; the "Stock token transfers in this tx" list follows under a `t-label` header, each line two rows tall on phone (symbol and shares on the first line, USD and the `to` address on the second) at 44px. Inside a band, the ticket row spans all columns (`colspan` equal to the shown column count) and is not sticky; it scrolls with the table. The URL and one-at-a-time behaviour are unchanged.
+
+### 14.5 Chart
+
+| Width | height | right label gutter | x labels |
+|---|---|---|---|
+| desktop | 230 | 72 (as today) | start, one third, two thirds, now |
+| tablet | 200 | 64 | start, one third, two thirds, now |
+| phone | 160 | 52 | start, now (the two middle labels are dropped) |
+
+The y labels keep their round steps. Crosshair on touch: `touchstart` and `touchmove` set the hover index (already implemented), `touchend` clears it; the chart container sets `touch-action: pan-y` so a vertical swipe scrolls the page and a horizontal drag scrubs the chart. The crosshair label flips when within 120px of the right edge on phone (160px at desktop). The caption stays, at `t-caption`, wrapping as needed. The pull figures under the chart follow 14.3.
+
+### 14.6 Drill on phone
+
+- Token grid: 5 columns desktop, 4 on tablet, 3 on phone (tiles 76px tall, full tile width; the "Tear sheet" line shows only on the selected tile on touch devices, since there is no hover). "Show all" / "Show fewer" rows stay at 44px.
+- Scenario rows: unchanged markup, `min-height` 44px, the radio at 14px.
+- Slider: full width, 44px tall hit area (the input is 44px tall with the track centred), the value in `t-label` to the right of the label as today.
+- Run button: full width at every width (as today), 44px tall on phone.
+- Finding: the finding band stacks under the form on phone and tablet (Drill is the one page whose tablet grid is 5 + 7; under 1024 it stacks). The verdict headline uses the phone headline size; the five summary pull figures go 3 + 2 (14.3); the markets table follows 14.4 and its expanded borrower table is nested inside the same band; the "What was overridden" and "What the oracle read" pair becomes one column.
+- Previous findings table follows 14.4.
+
+### 14.7 Listings on phone
+
+- Lead and the Find a listing box stack; the box sits directly under the deck, full width, input 44px tall, with `inputmode="search"` and `enterkeyhint="search"`.
+- Table: essential columns Token, Last, Volume (304px, fits; no band). Status, Transfers and Morpho debt return on tablet; Age, Multiplier, Pending only on desktop. Rows 40px (dense) on phone.
+- The section header's right slot keeps "{shown} of {n}" and drops "sorted by …" on phone.
+- Performance unchanged: 204 memoized rows, delegated row click, the coarse tick reaches only `Age` cells (which are hidden on phone and must not mount at all, not merely be hidden, so the phone pays nothing for them: `Age` is rendered only when the column is shown, via the `useMedia` hook at the table level, one subscription per table). The same applies to the Pending countdown cells.
+
+### 14.8 Tear sheet header on phone
+
+```
+← All listings
+[20px mark]  NVDA            (t-figure-m, the mark 20px, 8px gap)
+NVIDIA                      (t-deck-m, ink-2, wraps to two lines if needed; no truncation on phone)
+Contract 0xd060…9EEC ⧉  ·  Explorer ↗
+Feed 0x379E…9F15 ⧉          (t-small ink-2, each on its own line, copy glyph 44px hit area on touch)
+──────────────────────────  (1px rule, 16px below)
+```
+
+Tablet: the desktop header fits at 1024 and 768 with the name truncated; keep the desktop markup with `truncate`.
+
+### 14.9 Edition popover on phone
+
+Desktop and tablet: unchanged (280px, under the dateline). Phone: a full-width sheet directly under the dateline, `position: fixed; left: 0; right: 0; top: 56px` (the phone dateline height), `paper` background, 1px `rule` bottom border, the one shadow, 16px padding, `z-index` above the page; contents unchanged (label, block input, label, date input, two buttons side by side at full width each taking half). Inputs 44px tall, `inputmode="numeric"` on the block field. The page behind does not scroll while it is open (`overflow: hidden` on `body` while open, restored on close). Escape, "Back to live", "Open edition", and a tap on the dateline close it; there is no scrim.
+
+### 14.10 Lookup boxes on phone
+
+The Flight lookup box, the Wallet statement box and the Listings find box keep the bordered-box style at full width. Inside, on phone, the input and the button stack: the input on its own line (44px tall, `inputmode="text"`, `autocapitalize="off"`, `spellcheck="false"`), the primary button on the next line at full width (44px). Wallet's secondary "Print statement" button sits beside the primary on tablet and under it on phone, both full width. Error lines unchanged. The `t-small` helper line ("Any address on Robinhood Chain Mainnet") stays above the input.
+
+### 14.11 Type and spacing per width
+
+| Style | desktop | tablet | phone |
+|---|---|---|---|
+| masthead | 60 / 60 | 48 / 48 | 36 / 40 |
+| headline | 36 / 40 | 30 / 36 | 24 / 30 |
+| display | 44 / 48 | 36 / 40 | 28 / 32 |
+| figure | 26 / 32 | 24 / 30 | 22 / 28 |
+| deck | 17 / 26 | 17 / 26 | 16 / 24 |
+| body, label, small, caption, brief | unchanged | unchanged | unchanged |
+
+Spacing: section rows 48px apart at desktop, 40px tablet, 32px phone. Section header to content 12px at every width. Lead to next element 22px desktop and tablet, 16px phone. The page padding is 32 / 24 / 16. Tabular numerals everywhere. Nothing wraps inside a key figure value or a pull figure value at any width; if a value would not fit its cell on phone, the cell is the full width (the hero already is) and the note goes under it; a reviewer checks the longest live values ($23,699,074.29 in a Wallet hero cell, "132,731,296" with a unit).
+
+No horizontal page scroll anywhere, at any width from 320 to 1440; 320 is checked only for overflow, not for polish.
+
+### 14.12 Rules that do not change
+
+Performance rules in section 11 stand, with one amendment: rule 11 becomes "No `position: sticky` except the topline and the sticky first column inside a ledger band". The responsive hooks (`useMedia`) subscribe once per table or page, never per row; hidden columns are not mounted. The chart's touch handling does not add listeners per point. No new fonts, no new woff2 files, no new colours; the three phone and three tablet type utilities are the only additions to the scale. Images unchanged: 16px marks, 20px in the named places, explicit sizes, lazy except the first twelve rows. The ink-flash, the fade-in, the sort triangle, the copy glyph, the lettered logo fallback, the edition semantics, the ticker links and the row navigation (pointer down and up) are all unchanged. Logos keep the ink-tone filter, which is the one CSS filter in the app.
+
+### 14.13 Reviewer checklist, three widths
+
+Check at 1440, 1024 and 390 (and 320 for item 1 only), on these routes: `/`, `/flight?tx=<hash of a recent transfer>` (ticket open), `/events`, `/drill` after running a drill (a finding on screen, one market expanded), `/wallet?a=<an address with positions and transfers>`, `/listings`, `/listings?q=nv`, `/token/NVDA`, `/token/AMC` (no feed), and `/?edition=<a block from two days ago>` plus `/token/NVDA?edition=<same>`.
+
+1. No horizontal page scroll at any width from 320 up; only the phone nav row and the ledger bands scroll sideways, and each shows the solid `paper` edge overlay until scrolled to its end.
+2. The masthead, subtitle, double rule, nav with its active marker, dateline and footer are present and correctly sized at all three widths; on phone the dateline is two lines and the edition link is on the second line; the active tab is visible without scrolling on load.
+3. Every page stacks in the order of 14.3 on phone; the tablet bands that keep two columns are the ones named, and column rules appear only where two columns exist.
+4. Key figures are a 2-column grid on phone with the hero spanning both; pull figures are 2×2 (3 + 2 for the five-cell Drill row); no value wraps, truncates or overflows its cell at the longest live values.
+5. Every table shows exactly the essential columns at 390, essential plus secondary at 1024, and all columns at 1440, per the 14.4 table; no cell or header clips content at any width; hidden columns are not in the DOM.
+6. The five banded tables (Departures, Notices, Finding markets, Wallet Transfers, and any other whose essentials exceed the width) scroll sideways with a sticky first column that keeps its hover colour; the other tables fit without a band.
+7. An inline ticket opened on phone shows the 2×2 stage grid and the transfers list under it, spans the full table width inside a band, and the `?tx=` URL behaviour is unchanged; on tablet it is one column.
+8. The chart is 160px tall on phone with two x labels, a vertical swipe over it scrolls the page, a horizontal drag scrubs with the crosshair label flipping near the right edge, and the caption and pull figures follow.
+9. Touch targets: every row, tab, sort header, tile, tick, link in the dateline, copy glyph, input and button is at least 44px tall on phone and tablet; the Drill grid is 3 columns on phone and 4 on tablet; the edition popover is a full-width sheet under the dateline on phone with numeric input mode and no page scroll behind it.
+10. Performance holds: idle main-thread work at 390 on `/listings` and `/flight` within the section 11 limits, zero long tasks, the 204-row Listings mounts no `Age` or countdown cells on phone, Lighthouse mobile on the production build of `/` and `/flight` at or above the desktop score minus 5, and no new network requests (fonts, images, scripts) compared with desktop.

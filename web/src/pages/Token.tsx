@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { useFetch } from '../lib/useFetch'
-import { useFlight, useScrub, blockParam } from '../lib/live'
+import { useFlight, useScrub, blockParam, useBp } from '../lib/live'
 import type { TokenPage, TokenMarket, SeriesPoint, Status } from '../lib/api'
-import { Lead, F, Sec, KeyFigures, LiveValue, Empty, Loading, Note, Unavailable, Cols, W, Th, useSort, Copy, feedWord, feedClass } from '../components/ui'
+import { Lead, F, Sec, KeyFigures, LiveValue, Empty, Loading, Note, Unavailable, Cols, W, Th, useSort, Copy, feedWord, feedClass, T } from '../components/ui'
 import TokenMark from '../components/TokenMark'
 import { Ledger } from '../components/Ledger'
 import { Flow } from '../components/Flow'
@@ -23,7 +23,7 @@ export default function Token() {
 }
 
 function TearSheet({ symbol }: { symbol: string }) {
-  const { block } = useScrub(); const pinned = block != null
+  const { block } = useScrub(); const pinned = block != null; const { md } = useBp()
   const liveFlight = useFlight()
   const [notFound, setNotFound] = useState(false)
   const { data, error, loading } = useFetch<TokenPage>(notFound ? null : `/token/${symbol}${blockParam(block)}`, pinned ? 0 : 15000)
@@ -39,15 +39,15 @@ function TearSheet({ symbol }: { symbol: string }) {
   const fl = data?.inFlight; const flOk = !!fl && fl.available !== false
   const busy = loading || !data
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-8 md:gap-10 xl:gap-12">
       <div>
-        <Link to={{ pathname: '/listings', search: pinned ? `?edition=${block}` : '' }} className="t-label text-accent hover:text-ink inline-flex items-center gap-1.5 mb-4 no-underline"><span aria-hidden>←</span>All listings</Link>
-        {t ? (
+        <Link to={{ pathname: '/listings', search: pinned ? `?edition=${block}` : '' }} className="t-label text-accent hover:text-ink inline-flex items-center gap-1.5 mb-3 md:mb-4 no-underline min-h-6"><span aria-hidden>←</span>All listings</Link>
+        {t ? md ? (
           <div className="flex items-end justify-between gap-6 pb-6 border-b border-rule">
             <div className="flex items-baseline gap-3 min-w-0">
               <TokenMark symbol={symbol} size={20} eager className="self-center" />
-              <span className="t-figure text-ink">{symbol}</span>
-              <span className="t-deck text-ink-2 truncate">{t.name}</span>
+              <span className={`${T.figure} text-ink`}>{symbol}</span>
+              <span className={`${T.deck} text-ink-2 truncate`}>{t.name}</span>
             </div>
             <div className="t-small text-ink-2 whitespace-nowrap flex items-center gap-1">
               <span>Contract <span className="text-ink">{short(t.address, 4)}</span></span><Copy text={t.address} />
@@ -55,11 +55,18 @@ function TearSheet({ symbol }: { symbol: string }) {
               {t.feed && <><span className="ml-1">· Feed <span className="text-ink">{short(t.feed, 4)}</span></span><Copy text={t.feed} /></>}
             </div>
           </div>
+        ) : (
+          <div className="pb-4 border-b border-rule">
+            <div className="flex items-center gap-2"><TokenMark symbol={symbol} size={20} eager /><span className={`${T.figure} text-ink`}>{symbol}</span></div>
+            <div className={`${T.deck} text-ink-2 mt-1`}>{t.name}</div>
+            <div className="t-small text-ink-2 mt-3 flex items-center gap-1 h-6">Contract <span className="text-ink">{short(t.address, 4)}</span><Copy text={t.address} /> · <a className="hit" href={`${EXPLORER_ADDR}${t.address}`} target="_blank" rel="noreferrer">Explorer ↗</a></div>
+            {t.feed && <div className="t-small text-ink-2 flex items-center gap-1 h-6 mt-1">Feed <span className="text-ink">{short(t.feed, 4)}</span><Copy text={t.feed} /></div>}
+          </div>
         ) : <div className="h-12 border-b border-rule" />}
-        <div className="grid grid-cols-12 gap-7 mt-4">
-          <div className="col col-span-8">
-            <Lead kicker="Company" headline={headline(symbol, data, error, hasFeed, busy)} deck={!busy && data ? deck(symbol, data, hasFeed) : undefined} />
-            <Sec title="Transfer flow, last 90 minutes" right={busy ? undefined : <span>Last hour <span className="text-ink"><LiveValue>{hasFeed ? usd(hourUsd, { compact: true }) : plural(hourCount, 'transfer')}</LiveValue></span></span>}>
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-7 mt-4">
+          <div className="col md:col-span-7 xl:col-span-8 max-md:contents">
+            <Lead className="max-md:order-1" kicker="Company" headline={headline(symbol, data, error, hasFeed, busy)} deck={!busy && data ? deck(symbol, data, hasFeed) : undefined} />
+            <Sec keepRight className="max-md:order-3" title="Transfer flow, last 90 minutes" right={busy ? undefined : <span>Last hour <span className="text-ink"><LiveValue>{hasFeed ? usd(hourUsd, { compact: true }) : plural(hourCount, 'transfer')}</LiveValue></span></span>}>
               {pinned && <Note>Flow and corporate actions are live; price, multiplier, Morpho positions and the in-flight window are read at block {blockNum(block)}.</Note>}
               <Flow series={s} priced={hasFeed} format={hasFeed ? (v) => usd(v, { compact: true }) : (v) => num(v, 0)}
                 caption={hasFeed ? 'Dollar value of stock token transfers per minute, Eastern time.' : 'Transfers per minute, Eastern time. This token has no Chainlink feed, so flow is counted, not priced.'}
@@ -69,7 +76,7 @@ function TearSheet({ symbol }: { symbol: string }) {
                 ]} />
             </Sec>
           </div>
-          <div className="col col-span-4">
+          <div className="col md:col-span-5 xl:col-span-4 max-md:order-2">
             <Sec title="Key figures" sub>
               <KeyFigures cells={[
                 { hero: true, label: 'Last price', value: busy ? 'Loading…' : hasFeed ? <LiveValue>{usd(feed!.answer)}</LiveValue> : <span className="text-ink-2">{DASH}</span>, note: busy ? 'Loading…' : hasFeed ? <>Chainlink · {feed!.ageSeconds != null ? `${ago(feed!.ageSeconds)} ago` : DASH} · <span className={feedClass(feed!.status)}>{feedWord(feed!.status)}</span></> : 'No feed. Transfers are counted in shares; USD columns show an en dash' },
@@ -83,30 +90,30 @@ function TearSheet({ symbol }: { symbol: string }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-12 gap-7">
-        <div className="col col-span-8">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-7">
+        <div className="col md:col-span-12 xl:col-span-8 stack-t">
           <InFlight symbol={symbol} data={busy ? null : data} live={pinned ? null : liveFlight?.rows ?? null} pinned={pinned} />
         </div>
-        <div className="col col-span-4">
+        <div className="col md:col-span-12 xl:col-span-4 stack-t">
           <Sec title="Corporate actions" right={<Link to={`/events?s=${symbol}`}>All notices →</Link>}>
             {busy ? <Loading h={160} /> : data!.actions.length === 0 ? <Empty>No corporate actions on record for {symbol}.</Empty> : <div>{data!.actions.slice(0, 7).map((a, i) => <ActionBrief key={`${a.effectiveAt}-${i}`} a={a} withSymbol={false} />)}</div>}
           </Sec>
         </div>
       </div>
 
-      <div className="grid grid-cols-12 gap-7">
-        <div className="col col-span-8">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-7">
+        <div className="col md:col-span-12 xl:col-span-8 stack-t">
           <Lending symbol={symbol} markets={busy ? null : data!.morpho.markets} />
         </div>
-        <div className="col col-span-4">
+        <div className="col md:col-span-12 xl:col-span-4 stack-t">
           <Sec title="Contract" sub>
             {busy ? <Loading h={160} /> : (
               <div className="flex flex-col">
-                <Row k="Token" v={<>{short(t!.address, 4)} <Copy text={t!.address} /> <a href={`${EXPLORER_ADDR}${t!.address}`} target="_blank" rel="noreferrer">↗</a></>} />
+                <Row k="Token" v={<>{short(t!.address, 4)} <Copy text={t!.address} /> <a className="hit inline-block px-1" href={`${EXPLORER_ADDR}${t!.address}`} target="_blank" rel="noreferrer">↗</a></>} />
                 <Row k="Standard" v="ERC-8056 (ERC-20 with uiMultiplier)" />
                 <Row k="Proxy" v="BeaconProxy → Stock" />
-                <Row k="Feed" v={t!.feed ? <>{symbol} / USD · {short(t!.feed, 4)} <Copy text={t!.feed} /> <a href={`${EXPLORER_ADDR}${t!.feed}`} target="_blank" rel="noreferrer">↗</a></> : <span className="text-ink-2">No Chainlink feed</span>} />
-                {t!.feed247 && <Row k="24/7 feed" v={<>{short(t!.feed247, 4)} <Copy text={t!.feed247} /> <a href={`${EXPLORER_ADDR}${t!.feed247}`} target="_blank" rel="noreferrer">↗</a></>} />}
+                <Row k="Feed" v={t!.feed ? <>{symbol} / USD · {short(t!.feed, 4)} <Copy text={t!.feed} /> <a className="hit inline-block px-1" href={`${EXPLORER_ADDR}${t!.feed}`} target="_blank" rel="noreferrer">↗</a></> : <span className="text-ink-2">No Chainlink feed</span>} />
+                {t!.feed247 && <Row k="24/7 feed" v={<>{short(t!.feed247, 4)} <Copy text={t!.feed247} /> <a className="hit inline-block px-1" href={`${EXPLORER_ADDR}${t!.feed247}`} target="_blank" rel="noreferrer">↗</a></>} />}
                 <Row k="Trading" v={tradingWord(t!)} />
               </div>
             )}
@@ -117,7 +124,7 @@ function TearSheet({ symbol }: { symbol: string }) {
   )
 }
 
-const Row = ({ k, v }: { k: string; v: ReactNode }) => <div className="flex items-center justify-between gap-4 h-8 border-b border-rule last:border-b-0"><span className="t-label text-ink-2">{k}</span><span className="t-body text-ink text-right whitespace-nowrap overflow-hidden text-ellipsis">{v}</span></div>
+const Row = ({ k, v }: { k: string; v: ReactNode }) => <div className="flex items-center justify-between gap-4 min-h-11 md:min-h-0 md:h-8 py-1 md:py-0 border-b border-rule last:border-b-0"><span className="t-label text-ink-2 shrink-0">{k}</span><span className="t-body text-ink text-right md:whitespace-nowrap overflow-hidden text-ellipsis">{v}</span></div>
 const tradingWord = (t: TokenPage['token']) => {
   const caps = t.tradingCapabilities; if (!caps) return t.status === 'ACTIVE' ? 'Active' : t.status.toLowerCase()
   const whole = Object.values(caps).some((c) => c.whole === 'TRADING_STATUS_TRADABLE'), frac = Object.values(caps).some((c) => c.fractional === 'TRADING_STATUS_TRADABLE')
@@ -167,15 +174,16 @@ function InFlight({ symbol, data, live, pinned }: { symbol: string; data: TokenP
 }
 
 function Lending({ symbol, markets }: { symbol: string; markets: TokenMarket[] | null }) {
+  const { md, lg } = useBp()
   const keys = useMemo(() => ({ lltv: (m: TokenMarket) => m.lltv, borrowers: (m: TokenMarket) => m.borrowers, debt: (m: TokenMarket) => m.borrowUsd }), [])
   const { sorted, key, dir, onSort } = useSort(markets ?? [], keys); const sort = { key, dir, onSort }
   return (
     <Sec title="Lending" right={markets?.length ? <span>Morpho Blue markets using {symbol} as collateral · <Link to={`/drill?s=${symbol}`}>Run the drill →</Link></span> : undefined}>
       {!markets ? <Loading h={160} /> : markets.length === 0 ? <Empty>{symbol} is not used as collateral on Morpho Blue.</Empty> : (
         <table>
-          <Cols widths={[W.market, W.sym, W.lltv, W.count, W.usd, W.block]} />
-          <thead><tr><Th>Market</Th><Th>Loan</Th><Th k="lltv" sort={sort} num>LLTV</Th><Th k="borrowers" sort={sort} num>Borrowers</Th><Th k="debt" sort={sort} num>Debt</Th><Th num>Created</Th></tr></thead>
-          <tbody>{sorted.map((m) => <tr key={m.marketId} className="row-hover"><td className="td text-ink-2">{short(m.marketId, 5)}</td><td className="td">{m.loanSymbol}</td><td className="td num">{(m.lltv * 100).toFixed(1)}%</td><td className="td num">{num(m.borrowers, 0)}</td><td className="td num">{usdOrDash(m.borrowUsd)}</td><td className="td num text-ink-2">{blockNum(m.creationBlock)}</td></tr>)}</tbody>
+          <Cols widths={[W.market, lg && W.sym, W.lltv, lg && W.count, W.usd, md && W.block]} />
+          <thead><tr><Th>Market</Th>{lg && <Th>Loan</Th>}<Th k="lltv" sort={sort} num>LLTV</Th>{lg && <Th k="borrowers" sort={sort} num>Borrowers</Th>}<Th k="debt" sort={sort} num>Debt</Th>{md && <Th num>Created</Th>}</tr></thead>
+          <tbody>{sorted.map((m) => <tr key={m.marketId} className="row-hover"><td className="td text-ink-2">{short(m.marketId, 5)}</td>{lg && <td className="td">{m.loanSymbol}</td>}<td className="td num">{(m.lltv * 100).toFixed(1)}%</td>{lg && <td className="td num">{num(m.borrowers, 0)}</td>}<td className="td num">{usdOrDash(m.borrowUsd)}</td>{md && <td className="td num text-ink-2">{blockNum(m.creationBlock)}</td>}</tr>)}</tbody>
         </table>
       )}
     </Sec>

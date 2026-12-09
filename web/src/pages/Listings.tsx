@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useState, type MouseEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useFetch } from '../lib/useFetch'
-import { useScrub, blockParam, useNow } from '../lib/live'
+import { useScrub, blockParam, useNow, useBp } from '../lib/live'
 import type { Listings as ListingsT, Listing } from '../lib/api'
 import { Lead, F, Sec, Box, Empty, Loading, Note, Cols, W, Th, useSort, feedWord, feedClass } from '../components/ui'
 import { TokenCell } from '../components/TokenMark'
@@ -11,7 +11,7 @@ import { Countdown } from '../components/SessionClock'
 const names: Record<string, string> = { symbol: 'symbol', last: 'last price', age: 'feed age', mult: 'multiplier', transfers: 'transfers', usd: 'volume', debt: 'Morpho debt' }
 
 export default function Listings() {
-  const { block } = useScrub(); const pinned = block != null
+  const { block } = useScrub(); const pinned = block != null; const { md, xl } = useBp()
   const [params, setParams] = useSearchParams(); const navigate = useNavigate()
   const { data, error, loading } = useFetch<ListingsT>(`/listings${blockParam(block)}`, pinned ? 0 : 30000)
   const [q, setQ] = useState(params.get('q') ?? '')
@@ -30,24 +30,24 @@ export default function Listings() {
   const headline = error ? 'The listings could not be printed' : loading || !t ? 'Loading the listings' : <>{num(t.tokens, 0)} stock tokens listed, {num(t.live, 0)} with a live feed{volOk ? <>, {usdWords(t.volumeUsd)} moved in the {pinned ? 'hour to that block' : 'last hour'}</> : null}</>
   const deck = error ? error : !loading && t && <><F>{num(t.tradable, 0)}</F> {t.tradable === 1 ? 'is' : 'are'} tradable. <F>{num(t.pending, 0)}</F> {t.pending === 1 ? 'carries' : 'carry'} a pending multiplier. <F>{num(t.collateralised, 0)}</F> {t.collateralised === 1 ? 'is' : 'are'} used as collateral on Morpho Blue, with {usd(t.borrowUsd, { compact: true })} borrowed against them. Prices {pinned ? 'were' : 'are'} Chainlink answers at block <F>{blockNum(data!.block)}</F>.</>
   return (
-    <div className="flex flex-col gap-12">
-      <div className="grid grid-cols-12 gap-7">
-        <div className="col col-span-8"><Lead kicker="Listings" headline={headline} deck={deck} /></div>
-        <div className="col col-span-4">
+    <div className="flex flex-col gap-8 md:gap-10 xl:gap-12">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-7">
+        <div className="col md:col-span-7 xl:col-span-8"><Lead kicker="Listings" headline={headline} deck={deck} /></div>
+        <div className="col md:col-span-5 xl:col-span-4">
           <Box title="Find a listing">
             <div className="t-small text-ink-2 mb-3">Symbol or company name</div>
-            <input className="input" placeholder="nvda" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a listing" />
+            <input className="input" placeholder="nvda" inputMode="search" enterKeyHint="search" autoCapitalize="off" spellCheck={false} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a listing" />
           </Box>
         </div>
       </div>
-      <Sec title="All listings" right={data ? <span>{num(shown.length, 0)} of {num(rows.length, 0)}{key ? ` · sorted by ${names[key] ?? key}` : ''}</span> : undefined}>
+      <Sec keepRight title="All listings" right={data ? <span>{num(shown.length, 0)} of {num(rows.length, 0)}{key && md ? ` · sorted by ${names[key] ?? key}` : ''}</span> : undefined}>
         {pinned && data && !volOk && <Note>Transfer counts and volume are not available for past editions.</Note>}
         {(!data && !error) || loading ? <Loading h={400} /> : error ? <Empty>{error}</Empty> : shown.length === 0 ? <Empty>No listing matches “{q.trim()}”.</Empty> : (
           <table>
-            <Cols widths={[undefined, W.last, W.ageShort, W.feedStatus, W.mult, W.count, W.count, W.usd, W.usd]} />
-            <thead><tr><Th k="symbol" sort={sort}>Token</Th><Th k="last" sort={sort} num>Last</Th><Th k="age" sort={sort} num>Age</Th><Th className="text-right">Status</Th><Th k="mult" sort={sort} num>Multiplier</Th><Th num>Pending</Th><Th k="transfers" sort={sort} num>Transfers</Th><Th k="usd" sort={sort} num>Volume</Th><Th k="debt" sort={sort} num>Morpho debt</Th></tr></thead>
+            <Cols widths={[undefined, W.last, xl && W.ageShort, md && W.feedStatus, xl && W.mult, xl && W.count, md && W.count, W.usd, md && W.usd]} />
+            <thead><tr><Th k="symbol" sort={sort}>Token</Th><Th k="last" sort={sort} num>Last</Th>{xl && <Th k="age" sort={sort} num>Age</Th>}{md && <Th className="text-right">Status</Th>}{xl && <Th k="mult" sort={sort} num>Multiplier</Th>}{xl && <Th num>Pending</Th>}{md && <Th k="transfers" sort={sort} num>Transfers</Th>}<Th k="usd" sort={sort} num>Volume</Th>{md && <Th k="debt" sort={sort} num>Morpho debt</Th>}</tr></thead>
             <tbody onClick={onRow}>
-              {sorted.map((r, i) => <ListingRow key={r.symbol} symbol={r.symbol} name={r.name} price={r.price} updatedAt={r.priceUpdatedAt} ageSeconds={r.priceAgeSeconds} historic={!!data?.historic} status={r.feedStatus} multiplier={r.multiplier} pendingAt={r.pendingEffectiveAt} pendingMultiplier={r.pendingMultiplier} transfers={r.transfers} usd={r.usd} debt={r.morphoBorrowUsd} volOk={volOk} eager={i < 12} />)}
+              {sorted.map((r, i) => <ListingRow key={r.symbol} symbol={r.symbol} name={r.name} price={r.price} updatedAt={r.priceUpdatedAt} ageSeconds={r.priceAgeSeconds} historic={!!data?.historic} status={r.feedStatus} multiplier={r.multiplier} pendingAt={r.pendingEffectiveAt} pendingMultiplier={r.pendingMultiplier} transfers={r.transfers} usd={r.usd} debt={r.morphoBorrowUsd} volOk={volOk} eager={i < 12} md={md} xl={xl} />)}
             </tbody>
           </table>
         )}
@@ -58,20 +58,20 @@ export default function Listings() {
 
 const listStats = { total: 0, rerenders: 0, seen: new Set<string>() }
 if (import.meta.env.DEV) (window as unknown as { __listingRenders: () => { total: number; rerenders: number } }).__listingRenders = () => ({ total: listStats.total, rerenders: listStats.rerenders })
-const ListingRow = memo(function ListingRow(p: { symbol: string; name: string; price: number | null; updatedAt: number | null; ageSeconds: number | null; historic: boolean; status: string; multiplier: string; pendingAt: number | null; pendingMultiplier: string | null; transfers: number; usd: number; debt: number; volOk: boolean; eager: boolean }) {
+const ListingRow = memo(function ListingRow(p: { symbol: string; name: string; price: number | null; updatedAt: number | null; ageSeconds: number | null; historic: boolean; status: string; multiplier: string; pendingAt: number | null; pendingMultiplier: string | null; transfers: number; usd: number; debt: number; volOk: boolean; eager: boolean; md: boolean; xl: boolean }) {
   if (import.meta.env.DEV) { listStats.total++; if (listStats.seen.has(p.symbol)) listStats.rerenders++; else listStats.seen.add(p.symbol) }
   const one = Number(p.multiplier) === 1
   return (
     <tr className="row-hover cursor-pointer" data-symbol={p.symbol}>
       <td className="td td-dense"><TokenCell symbol={p.symbol} name={p.name} eager={p.eager} /></td>
       <td className="td td-dense num">{fixed(p.price, 2)}</td>
-      <td className="td td-dense num text-ink-2">{p.historic ? (p.ageSeconds != null ? ago(p.ageSeconds).split(' ')[0] : DASH) : p.updatedAt != null ? <FeedAge ts={p.updatedAt} /> : DASH}</td>
-      <td className={`td td-dense text-right ${feedClass(p.status)}`}>{feedWord(p.status)}</td>
-      <td className={`td td-dense num ${one ? 'text-ink-2' : ''}`}>{Number(p.multiplier).toFixed(6)}</td>
-      <td className="td td-dense num t-small text-ink-2">{p.pendingAt != null ? <Countdown until={p.pendingAt} /> : DASH}</td>
-      <td className="td td-dense num text-ink-2">{p.volOk && p.transfers ? num(p.transfers, 0) : DASH}</td>
+      {p.xl && <td className="td td-dense num text-ink-2">{p.historic ? (p.ageSeconds != null ? ago(p.ageSeconds).split(' ')[0] : DASH) : p.updatedAt != null ? <FeedAge ts={p.updatedAt} /> : DASH}</td>}
+      {p.md && <td className={`td td-dense text-right ${feedClass(p.status)}`}>{feedWord(p.status)}</td>}
+      {p.xl && <td className={`td td-dense num ${one ? 'text-ink-2' : ''}`}>{Number(p.multiplier).toFixed(6)}</td>}
+      {p.xl && <td className="td td-dense num t-small text-ink-2">{p.pendingAt != null ? <Countdown until={p.pendingAt} /> : DASH}</td>}
+      {p.md && <td className="td td-dense num text-ink-2">{p.volOk && p.transfers ? num(p.transfers, 0) : DASH}</td>}
       <td className="td td-dense num">{p.volOk ? usdOrDash(p.usd) : DASH}</td>
-      <td className="td td-dense num">{usdOrDash(p.debt)}</td>
+      {p.md && <td className="td td-dense num">{usdOrDash(p.debt)}</td>}
     </tr>
   )
 })

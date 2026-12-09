@@ -38,18 +38,18 @@ export default function Flight() {
     The head is at block <F>{blockNum(live.head.number)}</F>; the safe tag trails by <F>{blockNum(live.head.number - live.finality.safe)} blocks</F> and the finalized tag by <F>{blockNum(live.head.number - live.finality.finalized)}</F>. {num(byStage[0].n, 0)} transfers have been received, {num(byStage[1].n, 0)} posted to Ethereum, {num(byStage[2].n, 0)} cleared and {num(byStage[3].n, 0)} are final.
   </>
   return (
-    <div className="flex flex-col gap-12">
-      <div className="grid grid-cols-12 gap-7">
-        <div className="col col-span-8">
+    <div className="flex flex-col gap-8 md:gap-10 xl:gap-12">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-7">
+        <div className="col md:col-span-7 xl:col-span-8">
           <Lead kicker="Settlement" headline={headline} deck={deck} />
           <PullFigures items={byStage.map((b) => ({ label: <span className={stageClass(b.s)}>{stageWord(b.s)}</span>, value: <LiveValue>{num(b.n, 0)}</LiveValue>, note: <LiveValue>{usd(b.usd, { compact: true })}</LiveValue> }))} />
         </div>
-        <div className="col col-span-4">
+        <div className="col md:col-span-5 xl:col-span-4">
           <Box title="Look up a transaction">
             <div className="t-small text-ink-2 mb-3">Any Robinhood Chain Mainnet transaction hash</div>
-            <div className="flex gap-3 items-end">
-              <input className="input" placeholder="0x…" value={hash} onChange={(e) => setHash(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && follow()} />
-              <button className="btn btn-primary shrink-0" onClick={() => follow()} disabled={busy}>{busy ? 'Working…' : 'Look up'}</button>
+            <div className="flex flex-col md:flex-row gap-3 md:items-end">
+              <input className="input" placeholder="0x…" inputMode="text" autoCapitalize="off" spellCheck={false} value={hash} onChange={(e) => setHash(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && follow()} />
+              <button className="btn btn-primary shrink-0 max-md:w-full" onClick={() => follow()} disabled={busy}>{busy ? 'Working…' : 'Look up'}</button>
             </div>
             {tx?.error && <div className="t-body text-red mt-3">{tx.error}</div>}
           </Box>
@@ -58,7 +58,7 @@ export default function Flight() {
 
       {tx && !tx.error && <Ticket tx={tx} />}
 
-      <Sec title="Departures" right={<>
+      <Sec keepRight title="Departures" right={<>
         <select className="input w-40" value={filter} onChange={(e) => setFilter(e.target.value)}><option value="">All tokens</option>{symbols.map((s) => <option key={s}>{s}</option>)}</select>
         <span>{num(shown.length, 0)} lines</span>
       </>}>

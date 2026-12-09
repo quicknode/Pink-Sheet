@@ -37,7 +37,7 @@ export const TokenCell = memo(function TokenCell({ symbol, name, eager }: { symb
     <span className="inline-flex items-center gap-[6px] min-w-0 max-w-full align-middle">
       <TokenMark symbol={symbol} eager={eager} />
       <TickerLink symbol={symbol} />
-      {name && <span className="t-small text-ink-2 truncate min-w-0">{name}</span>}
+      {name && <span className="t-small text-ink-2 truncate min-w-0 max-md:hidden">{name}</span>}
     </span>
   )
 })

@@ -33,6 +33,8 @@ qn endpoint list -o json                 # find a robinhood-mainnet endpoint id
 qn endpoint urls <id> -o json            # http_url and wss_url go into .env
 ```
 
+`RETENTION_DAYS` (default 4) bounds the SQLite file: transfers and finality samples older than that are pruned every hour and the file is vacuumed in place. Balances, prices and multipliers at a past block come from the chain, so past editions keep working beyond retention; only the transfer flow and the in-flight window are limited to it. `DEMO_SCHEDULED=NVDA:90` injects one synthetic scheduled corporate action for development and is labelled as such on every page; never set it in production.
+
 The first start builds an index of Morpho Blue markets and borrowers from the chain, which takes about ten minutes on a paid endpoint. The Drill page says "index still backfilling" until it is done. Everything else is live from the first head.
 
 ## Deploying

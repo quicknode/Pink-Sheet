@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { Head, Finality, Flight } from './api'
 
 /** Head context: updated at most once a second. Only the header subscribes to it. */
@@ -55,9 +55,20 @@ export const ScrubContext = createContext<Scrub>({ block: null, set: () => {} })
 export const useScrub = () => useContext(ScrubContext)
 export const blockParam = (b: number | null) => (b == null ? '' : `?block=${b}`)
 
-/** Media query hook for the one responsive breakpoint (five feed columns from 1366px). */
-export function useWide(query = '(min-width: 1366px)') {
+/** Media query hook: one matchMedia subscription per call site. */
+export function useMedia(query: string) {
   const [m, set] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches)
-  useEffect(() => { const mq = window.matchMedia(query); const f = () => set(mq.matches); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f) }, [query])
+  useEffect(() => { const mq = window.matchMedia(query); const f = () => set(mq.matches); set(mq.matches); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f) }, [query])
   return m
+}
+/** Five feed columns from 1366px. */
+export const useWide = () => useMedia('(min-width: 1366px)')
+/** The three breakpoints of section 14: md 768 (tablet), lg 1024 (secondary columns), xl 1280 (desktop).
+ *  One set of listeners for the whole app (`useBpSource` in App), read anywhere with `useBp`. */
+export type Bp = { md: boolean; lg: boolean; xl: boolean }
+export const BpContext = createContext<Bp>({ md: true, lg: true, xl: true })
+export const useBp = () => useContext(BpContext)
+export function useBpSource(): Bp {
+  const md = useMedia('(min-width: 768px)'), lg = useMedia('(min-width: 1024px)'), xl = useMedia('(min-width: 1280px)')
+  return useMemo(() => ({ md, lg, xl }), [md, lg, xl])
 }

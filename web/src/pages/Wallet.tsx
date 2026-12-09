@@ -2,16 +2,16 @@ import { memo, useEffect, useMemo, useState } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
 import { api } from '../lib/api'
 import type { Wallet as WalletT, Token, FlightRow, WalletEvent, Holding } from '../lib/api'
-import { useScrub, blockParam, useNow } from '../lib/live'
+import { useScrub, blockParam, useNow, useBp } from '../lib/live'
 import { useFetch } from '../lib/useFetch'
-import { Lead, F, Sec, KeyFigures, StageWord, Progress, Empty, Box, Cols, W, Th, useSort, Note } from '../components/ui'
+import { Lead, F, Sec, KeyFigures, StageWord, Progress, Empty, Box, Cols, W, Th, useSort, Note, Band, sumW, symW } from '../components/ui'
 import TokenMark, { TokenCell, TickerLink, useRowNav } from '../components/TokenMark'
 import { usd, usdWords, num, shares, short, ago, dtDay, dtSec, blockNum, shortLabel, DASH } from '../lib/format'
 
 const PAGE = 60
 
 export default function Wallet() {
-  const rowNav = useRowNav()
+  const rowNav = useRowNav(); const { md, lg, xl } = useBp()
   const [params, setParams] = useSearchParams()
   const { block } = useScrub()
   const now = useNow(15000)
@@ -39,38 +39,39 @@ export default function Wallet() {
   const keys = useMemo(() => ({ shares: (h: Holding) => Number(h.balanceUi), value: (h: Holding) => h.valueUsd }), [])
   const { sorted, key, dir, onSort } = useSort(holdings, keys); const sort = { key, dir, onSort }
   const n = b?.holdings.length ?? 0
+  const tw = [xl ? undefined : symW(md), W.drcr, lg && W.shares, W.usd, md && W.cpty, lg && W.when, W.stage, md && W.bar]
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-8 md:gap-10 xl:gap-12">
       <Box title="Statement of account">
         <div className="t-small text-ink-2 mb-3">Any address on Robinhood Chain Mainnet</div>
-        <div className="flex gap-3 items-end">
-          <input className="input" placeholder="0x…" value={addr} onChange={(e) => setAddr(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && load()} />
-          <button className="btn btn-primary shrink-0" onClick={() => load()} disabled={busy}>{busy ? 'Working…' : 'Open'}</button>
+        <div className="flex flex-col md:flex-row gap-3 md:items-end">
+          <input className="input" placeholder="0x…" inputMode="text" autoCapitalize="off" spellCheck={false} value={addr} onChange={(e) => setAddr(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && load()} />
+          <button className="btn btn-primary shrink-0 max-md:w-full" onClick={() => load()} disabled={busy}>{busy ? 'Working…' : 'Open'}</button>
           {b && <Statement addr={addr} b={b} />}
         </div>
         {err && <div className="t-body text-red mt-3">{err}</div>}
       </Box>
-      {!b && !busy && <p className="t-caption text-ink-2 -mt-6">Enter an address to print its statement at the current edition.</p>}
+      {!b && !busy && <p className="t-caption text-ink-2 -mt-4 md:-mt-6">Enter an address to print its statement at the current edition.</p>}
 
       {b && (
         <>
-          <div className="grid grid-cols-12 gap-7">
-            <div className="col col-span-8">
-              <Lead kicker="Statement" headline={<>This account {block != null ? 'held' : 'holds'} {usdWords(b.totalValueUsd)} in {num(n, 0)} stock {n === 1 ? 'token' : 'tokens'}</>}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-7">
+            <div className="col md:col-span-7 xl:col-span-8 max-md:contents">
+              <Lead className="max-md:order-1" kicker="Statement" headline={<>This account {block != null ? 'held' : 'holds'} {usdWords(b.totalValueUsd)} in {num(n, 0)} stock {n === 1 ? 'token' : 'tokens'}</>}
                 deck={<>Read at block <F>{blockNum(b.blockNumber)}</F>{b.blockHash ? <>, hash {short(b.blockHash, 6)}</> : null}. <F>{priced.length} of {n}</F> {n === 1 ? 'position carries' : 'positions carry'} a Chainlink answer at that block. {events.length ? <>{num(events.length, 0)} {events.length === 1 ? 'dividend or split has' : 'dividends and splits have'} landed on these tokens, worth about {usd(dividends)} when {events.length === 1 ? 'it' : 'they'} did.</> : 'No dividends or splits have landed on the tokens held now.'}</>} />
-              <Sec title="Positions" right="raw × multiplier = shares">
+              <Sec title="Positions" right="raw × multiplier = shares" className="max-md:order-3">
                 {holdings.length === 0 ? <Empty>No stock tokens at this block.</Empty> : (
-                  <table><Cols widths={[undefined, W.shares, W.shares, W.mult, W.usd, W.usd, W.count, W.action]} /><thead><tr><Th>Token</Th><Th k="shares" sort={sort} num>Shares</Th><Th num>Raw</Th><Th num>Multiplier</Th><Th num>Price</Th><Th k="value" sort={sort} num>Value</Th><Th num>Price age</Th><Th>{''}</Th></tr></thead>
+                  <table><Cols widths={[undefined, W.shares, md && W.shares, md && W.mult, lg && W.usd, W.usd, lg && W.count, lg && W.action]} /><thead><tr><Th>Token</Th><Th k="shares" sort={sort} num>Shares</Th>{md && <Th num>Raw</Th>}{md && <Th num>Multiplier</Th>}{lg && <Th num>Price</Th>}<Th k="value" sort={sort} num>Value</Th>{lg && <Th num>Price age</Th>}{lg && <Th>{''}</Th>}</tr></thead>
                     <tbody {...rowNav}>{sorted.map((h, i) => (
                       <tr key={h.token} className="row-hover cursor-pointer" data-symbol={h.symbol}>
-                        <td className="td"><TokenCell symbol={h.symbol} name={byAddr.get(h.token.toLowerCase())?.name} eager={i < 12} /></td><td className="td num">{shares(Number(h.balanceUi) / 1e18)}</td><td className="td num text-ink-2">{shares(Number(h.balanceRaw) / 1e18)}</td><td className="td num text-ink-2">{Number(h.uiMultiplierDecimal).toFixed(6)}</td><td className="td num">{usd(h.priceUsd)}</td><td className="td num">{usd(h.valueUsd)}</td><td className="td num text-ink-2">{h.priceUpdatedAt ? ago(now - h.priceUpdatedAt) : 'No feed'}</td><td className="td num"><Link to={`/drill?s=${h.symbol}`}>Drill</Link></td>
+                        <td className="td"><TokenCell symbol={h.symbol} name={byAddr.get(h.token.toLowerCase())?.name} eager={i < 12} /></td><td className="td num">{shares(Number(h.balanceUi) / 1e18)}</td>{md && <td className="td num text-ink-2">{shares(Number(h.balanceRaw) / 1e18)}</td>}{md && <td className="td num text-ink-2">{Number(h.uiMultiplierDecimal).toFixed(6)}</td>}{lg && <td className="td num">{usd(h.priceUsd)}</td>}<td className="td num">{usd(h.valueUsd)}</td>{lg && <td className="td num text-ink-2">{h.priceUpdatedAt ? ago(now - h.priceUpdatedAt) : 'No feed'}</td>}{lg && <td className="td num"><Link to={`/drill?s=${h.symbol}`}>Drill</Link></td>}
                       </tr>))}
-                    <tr><td className="td font-semibold border-t border-ink border-b-0" colSpan={5}>Total</td><td className="td num font-semibold border-t border-ink border-b-0">{usd(b.totalValueUsd)}</td><td className="td border-t border-ink border-b-0" colSpan={2}></td></tr>
+                    <tr><td className="td font-semibold border-t border-ink border-b-0" colSpan={1 + 1 + (md ? 2 : 0) + (lg ? 1 : 0)}>Total</td><td className="td num font-semibold border-t border-ink border-b-0">{usd(b.totalValueUsd)}</td>{lg && <td className="td border-t border-ink border-b-0" colSpan={2}></td>}</tr>
                     </tbody></table>
                 )}
               </Sec>
             </div>
-            <div className="col col-span-4">
+            <div className="col md:col-span-5 xl:col-span-4 max-md:order-2">
               <Sec title="Key figures" sub>
                 <KeyFigures cells={[
                   { hero: true, label: 'Holdings', value: usd(b.totalValueUsd), note: `${n} stock ${n === 1 ? 'token' : 'tokens'} · block ${blockNum(b.blockNumber)}` },
@@ -82,21 +83,21 @@ export default function Wallet() {
               </Sec>
             </div>
           </div>
-          <div className="grid grid-cols-12 gap-7">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-7">
             {events.length > 0 && (
-              <div className="col col-span-4">
+              <div className="col md:col-span-12 xl:col-span-4 stack-t">
                 <Sec title="Dividends and splits"><div>{events.map((e, i) => <EventRow key={`${e.token}-${e.effectiveAt}-${i}`} e={e} />)}</div></Sec>
               </div>
             )}
-            <div className={`col ${events.length > 0 ? 'col-span-8' : 'col-span-12'}`}>
+            <div className={`col md:col-span-12 stack-t ${events.length > 0 ? 'xl:col-span-8' : 'xl:col-span-12'}`}>
               <Sec title="Transfers" right={data!.transfersSource === 'explorer' ? 'Explorer API, full history' : 'Collector window'}>
                 {events.length === 0 && <Note>No dividends or splits have landed on the tokens held.</Note>}
                 {transfers.length === 0 ? <Empty>No transfers found.</Empty> : (
-                  <table className={events.length === 0 ? 'mt-3' : ''}><Cols widths={[undefined, W.drcr, W.shares, W.usd, W.cpty, W.when, W.stage, W.bar]} /><thead><tr><Th>Token</Th><Th>Dr / Cr</Th><Th num>Shares</Th><Th num>USD</Th><Th>Counterparty</Th><Th>When</Th><Th>Stage</Th><Th>R · P · C · F</Th></tr></thead>
+                  <Band min={sumW(tw)} className={events.length === 0 ? 'mt-3' : ''}><table><Cols widths={tw} /><thead><tr><Th>Token</Th><Th>Dr / Cr</Th>{lg && <Th num>Shares</Th>}<Th num>USD</Th>{md && <Th>Counterparty</Th>}{lg && <Th>When</Th>}<Th>Stage</Th>{md && <Th>R · P · C · F</Th>}</tr></thead>
                     <tbody>
-                      {transfers.slice(0, limit).map((t, i) => <TransferRow key={`${t.txHash}-${t.logIndex}-${i}`} t={t} out={t.from.toLowerCase() === addr.toLowerCase()} eager={i < 12} />)}
-                      {transfers.length > limit && <tr><td colSpan={8} className="p-0"><button className="t-label text-ink w-full h-8 hover:bg-paper-2" onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, transfers.length - limit)} more</button></td></tr>}
-                    </tbody></table>
+                      {transfers.slice(0, limit).map((t, i) => <TransferRow key={`${t.txHash}-${t.logIndex}-${i}`} t={t} out={t.from.toLowerCase() === addr.toLowerCase()} eager={i < 12} md={md} lg={lg} />)}
+                      {transfers.length > limit && <tr><td colSpan={tw.filter((w) => w !== false).length} className="p-0 !static"><button className="t-label text-ink w-full h-11 xl:h-8 hover:bg-paper-2" onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, transfers.length - limit)} more</button></td></tr>}
+                    </tbody></table></Band>
                 )}
               </Sec>
             </div>
@@ -109,7 +110,7 @@ export default function Wallet() {
 
 const EventRow = memo(function EventRow({ e }: { e: WalletEvent }) {
   return (
-    <div className="flex items-center gap-2 h-8 border-b border-rule t-body">
+    <div className="flex items-center gap-2 h-11 xl:h-8 border-b border-rule t-body">
       <TokenMark symbol={e.symbol} eager />
       <TickerLink symbol={e.symbol} className="w-12 truncate" />
       <span className="truncate text-ink-2">{shortLabel(e.type)}</span>
@@ -120,9 +121,9 @@ const EventRow = memo(function EventRow({ e }: { e: WalletEvent }) {
   )
 })
 
-const TransferRow = memo(function TransferRow({ t, out, eager }: { t: FlightRow; out: boolean; eager: boolean }) {
+const TransferRow = memo(function TransferRow({ t, out, eager, md, lg }: { t: FlightRow; out: boolean; eager: boolean; md: boolean; lg: boolean }) {
   return (
-    <tr className="row-hover"><td className="td"><TokenCell symbol={t.symbol} eager={eager} /></td><td className={`td ${out ? 'text-red' : ''}`}>{out ? 'Dr out' : 'Cr in'}</td><td className="td num">{shares(t.shares)}</td><td className="td num">{usd(t.usd)}</td><td className="td text-ink-2">{short(out ? t.to : t.from)}</td><td className="td">{dtSec(t.ts)}</td><td className="td"><StageWord stage={t.stage} /></td><td className="td"><Progress stage={t.stage} /></td></tr>
+    <tr className="row-hover"><td className="td"><TokenCell symbol={t.symbol} eager={eager} /></td><td className={`td ${out ? 'text-red' : ''}`}>{out ? 'Dr out' : 'Cr in'}</td>{lg && <td className="td num">{shares(t.shares)}</td>}<td className="td num">{usd(t.usd)}</td>{md && <td className="td text-ink-2">{short(out ? t.to : t.from)}</td>}{lg && <td className="td">{dtSec(t.ts)}</td>}<td className="td"><StageWord stage={t.stage} /></td>{md && <td className="td"><Progress stage={t.stage} /></td>}</tr>
   )
 })
 
@@ -136,5 +137,5 @@ function Statement({ addr, b }: { addr: string; b: WalletT['balances'] }) {
 <div class=foot>Shares = raw balance × uiMultiplier. Prices are the Chainlink answers at the same block. Anyone with an archive node can recompute every line from the block number above.</div></body></html>`
     const w = window.open('', '_blank'); if (w) { w.document.write(html); w.document.close(); setTimeout(() => w.print(), 300) }
   }
-  return <button className="btn shrink-0" onClick={print}>Print statement</button>
+  return <button className="btn shrink-0 max-md:w-full" onClick={print}>Print statement</button>
 }
