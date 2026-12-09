@@ -139,7 +139,6 @@ export const LineChart = ({ points, h = 230, format = (v: number) => num(v, 0), 
   const x = (i: number) => (i / Math.max(1, points.length - 1)) * w; const y = (v: number) => h - bottom - (v / max) * (h - bottom - top)
   const d = useMemo(() => points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' '), [points, h]) // eslint-disable-line react-hooks/exhaustive-deps
   if (points.length < 2) return <Loading h={h} />
-  const peak = vs.indexOf(Math.max(...vs))
   const n = points.length; const third = Math.floor((n - 1) / 3), two = Math.floor((2 * (n - 1)) / 3)
   const onMove = (e: React.MouseEvent | React.TouchEvent) => {
     const r = box.current?.getBoundingClientRect(); if (!r) return
@@ -157,7 +156,6 @@ export const LineChart = ({ points, h = 230, format = (v: number) => num(v, 0), 
           <line x1="0" x2={w} y1={h - bottom} y2={h - bottom} stroke="var(--color-ink)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
           <path d={d} fill="none" stroke="var(--color-ink)" strokeWidth="1.3" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
         </svg>
-        <span className="absolute rounded-full border-[1.5px] border-ink bg-paper" title="Peak minute" style={{ width: 9, height: 9, left: `calc(${(peak / (n - 1)) * 100}% - 4.5px)`, top: y(vs[peak]) - 4.5 }} />
         <span className="absolute left-0 bottom-0 t-small text-ink-2">{timeOnly(points[0].t)}</span>
         <span className="absolute t-small text-ink-2 -translate-x-1/2 bottom-0" style={{ left: `${(third / (n - 1)) * 100}%` }}>{timeOnly(points[third].t)}</span>
         <span className="absolute t-small text-ink-2 -translate-x-1/2 bottom-0" style={{ left: `${(two / (n - 1)) * 100}%` }}>{timeOnly(points[two].t)}</span>
