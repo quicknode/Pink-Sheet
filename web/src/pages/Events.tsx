@@ -4,11 +4,12 @@ import { useFetch } from '../lib/useFetch'
 import { useScrub } from '../lib/live'
 import type { Action, Token } from '../lib/api'
 import { Lead, F, Sec, KeyFigures, PullFigures, LiveOnly, Empty, Loading, Box, Cols, W, Th, useSort, type KeyCell } from '../components/ui'
-import TokenMark, { TokenCell, TickerLink } from '../components/TokenMark'
+import TokenMark, { TokenCell, TickerLink, useRowNav } from '../components/TokenMark'
 import { num, dtFull, dt, blockNum, label, impact, actionVerb, DASH } from '../lib/format'
 import { Countdown } from '../components/SessionClock'
 
 export default function Events() {
+  const rowNav = useRowNav()
   const [params] = useSearchParams(); const { block } = useScrub()
   const { data, loading } = useFetch<{ actions: Action[]; source: string }>('/actions?limit=500', 60000)
   const { data: tokens } = useFetch<Token[]>('/tokens', 0)
@@ -68,7 +69,7 @@ export default function Events() {
           <table>
             <Cols widths={[undefined, W.type, W.count, W.when, W.block, W.mult, W.mult, W.mult, W.pct]} />
             <thead><tr><Th>Token</Th><Th>Type</Th><Th>Source</Th><Th k="effective" sort={sort}>Effective</Th><Th num>Block</Th><Th num>Old mult.</Th><Th num>New mult.</Th><Th num>Ratio</Th><Th k="impact" sort={sort} num>Share impact</Th></tr></thead>
-            <tbody>{sorted.map((a, i) => <Row key={`${a.token}-${a.effectiveAt}-${i}`} a={a} name={byAddr.get(a.token.toLowerCase())?.name} eager={i < 12} />)}</tbody>
+            <tbody {...rowNav}>{sorted.map((a, i) => <Row key={`${a.token}-${a.effectiveAt}-${i}`} a={a} name={byAddr.get(a.token.toLowerCase())?.name} eager={i < 12} />)}</tbody>
           </table>
         )}
       </Sec>
@@ -80,7 +81,7 @@ const Field = ({ k, v }: { k: string; v: string }) => <div className="min-w-0"><
 
 const Row = memo(function Row({ a, name, eager }: { a: Action; name?: string; eager: boolean }) {
   return (
-    <tr className="row-hover">
+    <tr className="row-hover cursor-pointer" data-symbol={a.symbol}>
       <td className="td"><TokenCell symbol={a.symbol} name={name} eager={eager} /></td>
       <td className="td">{label(a.type)}</td>
       <td className="td">{a.typeSource === 'ROBINHOOD' ? 'Robinhood' : <span className="text-ink-2">Inferred</span>}</td>

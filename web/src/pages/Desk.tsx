@@ -6,7 +6,7 @@ import type { Desk as DeskT, Token, Feed, SeriesPoint } from '../lib/api'
 import { Lead, F, Sec, KeyFigures, LiveValue, StageWord, Age, Bar, Empty, Loading, Cols, W, Th, useSort, Unavailable, Note, feedWord, feedClass } from '../components/ui'
 import { Flow } from '../components/Flow'
 import { ActionBrief } from '../components/ActionBrief'
-import { TokenCell, TickerLink } from '../components/TokenMark'
+import { TokenCell, TickerLink, useRowNav } from '../components/TokenMark'
 import { usd, usdWords, num, fixed, shares, short, ago, dt, blockNum, label, minutesOf, plural, DASH } from '../lib/format'
 import { Countdown, sessionName } from '../components/SessionClock'
 
@@ -96,6 +96,7 @@ export default function Desk() {
 type Vol = DeskT['volume'][number]
 const ByToken = ({ vol, total, ok, loading }: { vol: Vol[]; total: number; ok: boolean; loading: boolean }) => {
   const keys = useMemo(() => ({ transfers: (v: Vol) => v.count, value: (v: Vol) => v.usd }), [])
+  const rowNav = useRowNav()
   const { sorted, key, dir, onSort } = useSort(vol, keys); const sort = { key, dir, onSort }
   const max = vol[0]?.usd || 1
   return (
@@ -104,7 +105,7 @@ const ByToken = ({ vol, total, ok, loading }: { vol: Vol[]; total: number; ok: b
         <table>
           <Cols widths={[undefined, W.bar, W.val, W.bar]} />
           <thead><tr><Th>Symbol</Th><Th>Share</Th><Th k="transfers" sort={sort} num>Transfers</Th><Th k="value" sort={sort} num>Value</Th></tr></thead>
-          <tbody>{sorted.slice(0, 11).map((v) => <tr key={v.symbol} className="row-hover"><td className="td"><TokenCell symbol={v.symbol} eager /></td><td className="td"><Bar frac={v.usd / max} /></td><td className="td num text-ink-2">{num(v.count, 0)}</td><td className="td num">{usd(v.usd, { compact: true })}</td></tr>)}</tbody>
+          <tbody {...rowNav}>{sorted.slice(0, 11).map((v) => <tr key={v.symbol} className="row-hover cursor-pointer" data-symbol={v.symbol}><td className="td"><TokenCell symbol={v.symbol} eager /></td><td className="td"><Bar frac={v.usd / max} /></td><td className="td num text-ink-2">{num(v.count, 0)}</td><td className="td num">{usd(v.usd, { compact: true })}</td></tr>)}</tbody>
         </table>
       )}
     </Sec>
@@ -113,6 +114,7 @@ const ByToken = ({ vol, total, ok, loading }: { vol: Vol[]; total: number; ok: b
 
 type R = DeskT['inFlight']['rows'][number]
 const InFlight = ({ rows, loading, ok, names }: { rows: R[]; loading: boolean; ok: boolean; names: Map<string, Token> }) => {
+  const rowNav = useRowNav()
   const keys = useMemo(() => ({ shares: (r: R) => r.shares, usd: (r: R) => r.usd, block: (r: R) => r.block, age: (r: R) => -r.ts, stage: (r: R) => ['SOFT', 'POSTED', 'SAFE', 'FINALIZED'].indexOf(r.stage) }), [])
   const { sorted, key, dir, onSort } = useSort(rows, keys); const sort = { key, dir, onSort }
   return (
@@ -121,16 +123,16 @@ const InFlight = ({ rows, loading, ok, names }: { rows: R[]; loading: boolean; o
         <table>
           <Cols widths={[undefined, W.shares, W.usd, W.addr, W.block, W.age, W.stage]} />
           <thead><tr><Th>Token</Th><Th k="shares" sort={sort} num>Shares</Th><Th k="usd" sort={sort} num>USD</Th><Th>To</Th><Th k="block" sort={sort} num>Block</Th><Th k="age" sort={sort} num>Age</Th><Th k="stage" sort={sort}>Stage</Th></tr></thead>
-          <tbody>{sorted.map((r) => <InflightRow key={`${r.txHash}-${r.logIndex}`} symbol={r.symbol} name={names.get(r.token.toLowerCase())?.name} sh={r.shares} usd={r.usd} to={r.to} block={r.block} ts={r.ts} stage={r.stage} />)}</tbody>
+          <tbody {...rowNav}>{sorted.map((r) => <InflightRow key={`${r.txHash}-${r.logIndex}`} tx={r.txHash} symbol={r.symbol} name={names.get(r.token.toLowerCase())?.name} sh={r.shares} usd={r.usd} to={r.to} block={r.block} ts={r.ts} stage={r.stage} />)}</tbody>
         </table>
       )}
     </Sec>
   )
 }
 
-const InflightRow = memo(function InflightRow(p: { symbol: string; name?: string; sh: number; usd: number | null; to: string; block: number; ts: number; stage: string }) {
+const InflightRow = memo(function InflightRow(p: { tx: string; symbol: string; name?: string; sh: number; usd: number | null; to: string; block: number; ts: number; stage: string }) {
   return (
-    <tr className="row-hover">
+    <tr className="row-hover cursor-pointer" data-tx={p.tx}>
       <td className="td"><TokenCell symbol={p.symbol} name={p.name} eager /></td>
       <td className="td num">{shares(p.sh)}</td>
       <td className="td num">{usd(p.usd)}</td>
@@ -145,6 +147,7 @@ const InflightRow = memo(function InflightRow(p: { symbol: string; name?: string
 const Feeds = ({ feeds, loading }: { feeds: Feed[]; loading: boolean }) => {
   const keys = useMemo(() => ({ symbol: (f: Feed) => f.symbol, last: (f: Feed) => f.answer, age: (f: Feed) => f.ageSeconds }), [])
   const base = useMemo(() => feeds.slice().sort((a, b) => a.symbol.localeCompare(b.symbol)), [feeds])
+  const rowNav = useRowNav()
   const { sorted, key, dir, onSort } = useSort(base, keys); const sort = { key, dir, onSort }
   const live = feeds.filter((f) => f.status === 'OK').length, closed = feeds.filter((f) => f.status === 'MARKET_CLOSED').length
   const n = useWide() ? 5 : 4
@@ -158,7 +161,7 @@ const Feeds = ({ feeds, loading }: { feeds: Feed[]; loading: boolean }) => {
               <table>
                 <Cols widths={[undefined, W.price, W.ageShort, W.feedStatus]} />
                 <thead><tr><Th k="symbol" sort={sort}>Symbol</Th><Th k="last" sort={sort} num>Last</Th><Th k="age" sort={sort} num>Age</Th><Th className="text-right">Status</Th></tr></thead>
-                <tbody>{c.map((f) => <FeedRow key={f.feed ?? f.symbol} symbol={f.symbol} answer={f.answer} age={f.ageSeconds} status={f.status} />)}</tbody>
+                <tbody {...rowNav}>{c.map((f) => <FeedRow key={f.feed ?? f.symbol} symbol={f.symbol} answer={f.answer} age={f.ageSeconds} status={f.status} />)}</tbody>
               </table>
             </div>
           ))}
@@ -169,7 +172,7 @@ const Feeds = ({ feeds, loading }: { feeds: Feed[]; loading: boolean }) => {
 }
 const FeedRow = memo(function FeedRow({ symbol, answer, age, status }: { symbol: string; answer: number | null; age: number | null; status: string }) {
   return (
-    <tr className="row-hover">
+    <tr className="row-hover cursor-pointer" data-symbol={symbol}>
       <td className="td td-dense"><TokenCell symbol={symbol} /></td>
       <td className="td td-dense num">{fixed(answer, 2)}</td>
       <td className="td td-dense num text-ink-2">{age != null ? ago(age).split(' ')[0] : DASH}</td>

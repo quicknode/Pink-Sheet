@@ -5,12 +5,13 @@ import type { Wallet as WalletT, Token, FlightRow, WalletEvent, Holding } from '
 import { useScrub, blockParam, useNow } from '../lib/live'
 import { useFetch } from '../lib/useFetch'
 import { Lead, F, Sec, KeyFigures, StageWord, Progress, Empty, Box, Cols, W, Th, useSort, Note } from '../components/ui'
-import TokenMark, { TokenCell, TickerLink } from '../components/TokenMark'
+import TokenMark, { TokenCell, TickerLink, useRowNav } from '../components/TokenMark'
 import { usd, usdWords, num, shares, short, ago, dtDay, dtSec, blockNum, shortLabel, DASH } from '../lib/format'
 
 const PAGE = 60
 
 export default function Wallet() {
+  const rowNav = useRowNav()
   const [params, setParams] = useSearchParams()
   const { block } = useScrub()
   const now = useNow(15000)
@@ -60,8 +61,8 @@ export default function Wallet() {
               <Sec title="Positions" right="raw × multiplier = shares">
                 {holdings.length === 0 ? <Empty>No stock tokens at this block.</Empty> : (
                   <table><Cols widths={[undefined, W.shares, W.shares, W.mult, W.usd, W.usd, W.count, W.action]} /><thead><tr><Th>Token</Th><Th k="shares" sort={sort} num>Shares</Th><Th num>Raw</Th><Th num>Multiplier</Th><Th num>Price</Th><Th k="value" sort={sort} num>Value</Th><Th num>Price age</Th><Th>{''}</Th></tr></thead>
-                    <tbody>{sorted.map((h, i) => (
-                      <tr key={h.token} className="row-hover">
+                    <tbody {...rowNav}>{sorted.map((h, i) => (
+                      <tr key={h.token} className="row-hover cursor-pointer" data-symbol={h.symbol}>
                         <td className="td"><TokenCell symbol={h.symbol} name={byAddr.get(h.token.toLowerCase())?.name} eager={i < 12} /></td><td className="td num">{shares(Number(h.balanceUi) / 1e18)}</td><td className="td num text-ink-2">{shares(Number(h.balanceRaw) / 1e18)}</td><td className="td num text-ink-2">{Number(h.uiMultiplierDecimal).toFixed(6)}</td><td className="td num">{usd(h.priceUsd)}</td><td className="td num">{usd(h.valueUsd)}</td><td className="td num text-ink-2">{h.priceUpdatedAt ? ago(now - h.priceUpdatedAt) : 'No feed'}</td><td className="td num"><Link to={`/drill?s=${h.symbol}`}>Drill</Link></td>
                       </tr>))}
                     <tr><td className="td font-semibold border-t border-ink border-b-0" colSpan={5}>Total</td><td className="td num font-semibold border-t border-ink border-b-0">{usd(b.totalValueUsd)}</td><td className="td border-t border-ink border-b-0" colSpan={2}></td></tr>

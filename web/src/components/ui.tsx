@@ -119,11 +119,16 @@ export const Brief = ({ heading, line }: { heading: ReactNode; line: ReactNode }
 /** Line chart with crosshair. Points per minute. The labels live in a 72px gutter to the right of the plot. */
 export type Pt = { t: number; v: number; n?: number }
 const GUTTER = 72
+/** Smallest of 1, 2, 2.5, 5 × 10^n that is at least `raw`. */
+const niceStep = (raw: number) => { const p = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1e-9)))); return [1, 2, 2.5, 5, 10].map((m) => m * p).find((c) => c >= raw) ?? 10 * p }
+
 export const LineChart = ({ points, h = 230, format = (v: number) => num(v, 0), unit = 'transfers' }: { points: Pt[]; h?: number; format?: (v: number) => string; unit?: string }) => {
   const [hover, setHover] = useState<number | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const w = 1000; const top = 10; const bottom = 26
-  const vs = points.map((p) => p.v); const max = Math.max(...vs, 1)
+  const vs = points.map((p) => p.v); const peakV = Math.max(...vs, 1)
+  // axis in round steps above the peak, so the top label is a scale mark and not the peak value again
+  const step = niceStep(peakV / 3); const max = Math.max(step, Math.ceil(peakV / step) * step); const ticks = [1, 2, 3].map((k) => k * step).filter((t) => t <= max + 1e-9)
   const x = (i: number) => (i / Math.max(1, points.length - 1)) * w; const y = (v: number) => h - bottom - (v / max) * (h - bottom - top)
   const d = useMemo(() => points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' '), [points, h]) // eslint-disable-line react-hooks/exhaustive-deps
   if (points.length < 2) return <Loading h={h} />
@@ -141,7 +146,7 @@ export const LineChart = ({ points, h = 230, format = (v: number) => num(v, 0), 
     <div className="relative" style={{ height: h, paddingRight: GUTTER }}>
       <div ref={box} className="relative h-full select-none" onMouseMove={onMove} onMouseLeave={() => setHover(null)} onTouchStart={onMove} onTouchMove={onMove} onTouchEnd={() => setHover(null)}>
         <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="absolute inset-0 w-full block" style={{ height: h }}>
-          {[1 / 3, 2 / 3].map((f) => <line key={f} x1="0" x2={w} y1={y(max * f)} y2={y(max * f)} stroke="var(--color-rule)" strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
+          {ticks.map((t) => <line key={t} x1="0" x2={w} y1={y(t)} y2={y(t)} stroke="var(--color-rule)" strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
           <line x1="0" x2={w} y1={h - bottom} y2={h - bottom} stroke="var(--color-ink)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
           <path d={d} fill="none" stroke="var(--color-ink)" strokeWidth="1.3" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
         </svg>
@@ -159,9 +164,7 @@ export const LineChart = ({ points, h = 230, format = (v: number) => num(v, 0), 
         )}
       </div>
       <div className="absolute top-0 right-0 bottom-0 text-right" style={{ width: GUTTER - 8 }}>
-        <span className="absolute right-0 t-small text-accent" style={{ top: Math.max(0, y(max) - 8) }}>{format(max)}</span>
-        <span className="absolute right-0 t-small text-ink-2" style={{ top: y(max * 2 / 3) - 8 }}>{format(max * 2 / 3)}</span>
-        <span className="absolute right-0 t-small text-ink-2" style={{ top: y(max / 3) - 8 }}>{format(max / 3)}</span>
+        {ticks.map((t) => <span key={t} className="absolute right-0 t-small text-ink-2" style={{ top: Math.max(0, y(t) - 8) }}>{format(t)}</span>)}
       </div>
     </div>
   )
