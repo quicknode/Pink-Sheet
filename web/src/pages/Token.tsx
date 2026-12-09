@@ -58,7 +58,7 @@ function TearSheet({ symbol }: { symbol: string }) {
         <div className="grid grid-cols-12 gap-7 mt-4">
           <div className="col col-span-8">
             <Lead kicker="Company" headline={headline(symbol, data, error, hasFeed, busy)} deck={!busy && data ? deck(symbol, data, hasFeed) : undefined} />
-            <Sec title="Transfer flow, last 90 minutes" right={<span>Last hour <span className="text-ink"><LiveValue>{hasFeed ? usd(hourUsd, { compact: true }) : plural(hourCount, 'transfer')}</LiveValue></span></span>}>
+            <Sec title="Transfer flow, last 90 minutes" right={busy ? undefined : <span>Last hour <span className="text-ink"><LiveValue>{hasFeed ? usd(hourUsd, { compact: true }) : plural(hourCount, 'transfer')}</LiveValue></span></span>}>
               {pinned && <Note>Flow and corporate actions are live; price, multiplier, Morpho positions and the in-flight window are read at block {blockNum(block)}.</Note>}
               <Flow series={s} priced={hasFeed} format={hasFeed ? (v) => usd(v, { compact: true }) : (v) => num(v, 0)}
                 caption={hasFeed ? 'Dollar value of stock token transfers per minute, Eastern time.' : 'Transfers per minute, Eastern time. This token has no Chainlink feed, so flow is counted, not priced.'}

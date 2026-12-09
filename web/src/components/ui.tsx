@@ -3,10 +3,17 @@ import { ago, num, timeOnly } from '../lib/format'
 import { useNow } from '../lib/live'
 
 /** Lead story: kicker, serif headline written as a sentence, deck. */
+/** A loading placeholder is any string that starts with "Loading". It prints small and quiet, never in the headline or figure size. */
+export const isPending = (v: ReactNode) => typeof v === 'string' && /^Loading\b/.test(v)
+/** Small italic placeholder that reserves the height of the real element it stands in for. */
+export const Pending = ({ text = 'Loading…', as = 't-figure' }: { text?: string; as?: string }) => (
+  <span className="relative block"><span className={`${as} invisible block`}>0</span><span className="absolute left-0 top-1/2 -translate-y-1/2 t-body italic text-ink-2 whitespace-nowrap">{text.endsWith('…') ? text : `${text}…`}</span></span>
+)
+
 export const Lead = ({ kicker, headline, deck, className = '' }: { kicker: string; headline: ReactNode; deck?: ReactNode; className?: string }) => (
   <div className={`mb-[22px] ${className}`}>
     <div className="t-label text-accent mb-2">{kicker}</div>
-    <h1 className="t-headline text-ink max-w-[62ch]">{headline}</h1>
+    {isPending(headline) ? <Pending as="t-headline" text={headline as string} /> : <h1 className="t-headline text-ink max-w-[62ch]">{headline}</h1>}
     {deck && <p className="t-deck text-ink-2 max-w-[62ch] mt-3">{deck}</p>}
   </div>
 )
@@ -30,8 +37,8 @@ export const KeyFigures = ({ cells }: { cells: KeyCell[] }) => (
     {cells.map((c, i) => (
       <div key={i} className="kcell">
         <div className="t-label text-ink-2">{c.label}</div>
-        <div className={`${c.hero ? 't-display' : 't-figure'} text-ink mt-1 whitespace-nowrap overflow-hidden text-ellipsis`}>{c.value}{c.unit && <span className="t-body text-ink-2 ml-1.5">{c.unit}</span>}</div>
-        {c.note != null && <div className="t-small text-ink-2 mt-[3px] text-right line-clamp-2">{c.note}</div>}
+        <div className={`${c.hero ? 't-display' : 't-figure'} text-ink mt-1 whitespace-nowrap overflow-hidden text-ellipsis`}>{isPending(c.value) ? <Pending as={c.hero ? 't-display' : 't-figure'} /> : <>{c.value}{c.unit && <span className="t-body text-ink-2 ml-1.5">{c.unit}</span>}</>}</div>
+        {c.note != null && !isPending(c.value) && !isPending(c.note) && <div className="t-small text-ink-2 mt-[3px] text-right line-clamp-2">{c.note}</div>}
       </div>
     ))}
   </div>
@@ -44,7 +51,7 @@ export const PullFigures = ({ items, className = '' }: { items: PullItem[]; clas
     {items.map((it, i) => (
       <div key={i} className="py-[10px] pl-[14px] first:pl-0 border-l border-rule first:border-l-0 min-w-0">
         <div className="t-label text-ink-2 whitespace-nowrap">{it.label}</div>
-        <div className={`${it.hero ? 't-display' : 't-figure'} mt-[2px] whitespace-nowrap overflow-hidden text-ellipsis ${it.red ? 'text-red' : 'text-ink'}`}>{it.value}{it.delta != null && <span className="t-small ml-1 align-middle">{it.delta}</span>}</div>
+        <div className={`${it.hero ? 't-display' : 't-figure'} mt-[2px] whitespace-nowrap overflow-hidden text-ellipsis ${it.red ? 'text-red' : 'text-ink'}`}>{isPending(it.value) ? <Pending as={it.hero ? 't-display' : 't-figure'} /> : <>{it.value}{it.delta != null && <span className="t-small ml-1 align-middle">{it.delta}</span>}</>}</div>
         {it.note != null && <div className="t-small text-ink-2 mt-[2px] line-clamp-2">{it.note}</div>}
       </div>
     ))}
@@ -105,7 +112,7 @@ export const Bar = ({ frac }: { frac: number }) => <span className="inline-block
 export const Empty = ({ children }: { children: ReactNode }) => <div className="t-body text-ink-2 py-6">{children}</div>
 export const Note = ({ children }: { children: ReactNode }) => <p className="t-caption text-ink-2">{children}</p>
 export const Unavailable = () => <span className="t-caption text-ink-2">Not available for past editions</span>
-export const Loading = ({ h = 120 }: { h?: number }) => <div className="border border-rule" style={{ height: h }} />
+export const Loading = ({ h = 120 }: { h?: number }) => <div className="border border-rule grid place-items-center t-body italic text-ink-2" style={{ height: h }}>Loading…</div>
 export const Box = ({ title, children, className = '' }: { title: ReactNode; children: ReactNode; className?: string }) => <div className={`box ${className}`}><div className="box-title">{title}</div>{children}</div>
 
 /** Briefs: serif headings with a small line under each. */

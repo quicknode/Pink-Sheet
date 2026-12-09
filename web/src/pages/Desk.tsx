@@ -53,7 +53,7 @@ export default function Desk() {
       <div className="grid grid-cols-12 gap-7">
         <div className="col col-span-7">
           <Lead kicker="In flight" headline={headline} deck={deck} />
-          <Sec title="Transfer flow, last 90 minutes" right={volOk ? <span>Last hour <span className="text-ink"><LiveValue>{usd(hourUsd, { compact: true })}</LiveValue></span></span> : undefined}>
+          <Sec title="Transfer flow, last 90 minutes" right={volOk && data ? <span>Last hour <span className="text-ink"><LiveValue>{usd(hourUsd, { compact: true })}</LiveValue></span></span> : undefined}>
             {!seriesOk ? <Note>Not available for past editions: the per-minute record starts after this edition.</Note> : (
               <Flow series={s} priced format={(v) => usd(v, { compact: true })} caption="Dollar value of stock token transfers per minute, Eastern time." extra={[
                 { label: 'Tokens traded', value: volOk ? <LiveValue>{num(vol.length, 0)}</LiveValue> : <Unavailable /> },
@@ -66,9 +66,9 @@ export default function Desk() {
           <Sec title="Key figures" sub>
             <KeyFigures cells={[
               { hero: true, label: 'Value in flight', value: flightOk ? <LiveValue>{usd(flight!.valueUsd, { compact: true })}</LiveValue> : data ? <Unavailable /> : 'Loading…', note: flightOk ? `${num(flight!.count, 0)} transfers past the sequencer, not yet final on Ethereum` : data ? 'The settlement record starts after this edition' : 'Loading…' },
-              { label: 'Finality lag', value: past ? '' : <LiveValue>{blockNum(lag)}</LiveValue>, unit: past ? undefined : lag === 1 ? 'block' : 'blocks', note: past ? 'Not recorded for past editions' : finality ? `About ${plural(minutesOf(lag / 10), 'minute')} behind the finalized tag` : 'Loading…' },
+              { label: 'Finality lag', value: !finality ? 'Loading…' : past ? '' : <LiveValue>{blockNum(lag)}</LiveValue>, unit: past || !finality ? undefined : lag === 1 ? 'block' : 'blocks', note: past ? 'Not recorded for past editions' : finality ? `About ${plural(minutesOf(lag / 10), 'minute')} behind the finalized tag` : 'Loading…' },
               { label: 'Session', value: sessionName(session), note: !session ? 'Loading…' : past ? 'Session at that block' : <>Next change in <Countdown until={session.nextChangeAt} /> · mint window {session.mintWindowOpen ? 'open' : 'closed'}, changes in <Countdown until={session.nextMintWindowChangeAt} /></> },
-              { label: 'Next corporate action', value: next ? <><TickerLink plain symbol={next.symbol} /> <span className="text-ink-2">in <Countdown until={next.effectiveAt} /></span></> : <span className="text-ink-2">None scheduled</span>, note: next ? `${label(next.type)} · ratio ${Number(next.ratio).toFixed(4)} · ${dt(next.effectiveAt)}` : data ? `${num(data.actionsTotal, 0)} actions on record` : 'Loading…' },
+              { label: 'Next corporate action', value: !data ? 'Loading…' : next ? <><TickerLink plain symbol={next.symbol} /> <span className="text-ink-2">in <Countdown until={next.effectiveAt} /></span></> : <span className="text-ink-2">None scheduled</span>, note: next ? `${label(next.type)} · ratio ${Number(next.ratio).toFixed(4)} · ${dt(next.effectiveAt)}` : data ? `${num(data.actionsTotal, 0)} actions on record` : 'Loading…' },
             ]} />
           </Sec>
         </div>
@@ -100,7 +100,7 @@ const ByToken = ({ vol, total, ok, loading }: { vol: Vol[]; total: number; ok: b
   const { sorted, key, dir, onSort } = useSort(vol, keys); const sort = { key, dir, onSort }
   const max = vol[0]?.usd || 1
   return (
-    <Sec title="Last hour by token" right={ok ? <span className="text-ink"><LiveValue>{usd(total, { compact: true })}</LiveValue></span> : undefined}>
+    <Sec title="Last hour by token" right={ok && !loading ? <span className="text-ink"><LiveValue>{usd(total, { compact: true })}</LiveValue></span> : undefined}>
       {!ok ? <Note>Not available for past editions.</Note> : loading ? <Loading h={200} /> : vol.length === 0 ? <Empty>No transfers in the last hour.</Empty> : (
         <table>
           <Cols widths={[undefined, W.bar, W.val, W.bar]} />

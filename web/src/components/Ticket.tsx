@@ -17,7 +17,7 @@ export const rowKey = (r: FlightRow) => `${r.txHash}-${r.logIndex}`
 export function InlineTicket({ hash }: { hash: string }) {
   const [tx, setTx] = useState<TxLookup | null>(null)
   useEffect(() => { let alive = true; lookup(hash).then((t) => { if (alive) setTx(t) }); return () => { alive = false } }, [hash])
-  if (!tx) return <div className="t-body text-ink-2">Loading…</div>
+  if (!tx) return <div className="t-body italic text-ink-2">Loading…</div>
   if (tx.error) return <div className="t-body text-red">{tx.error}</div>
   return <Ticket tx={tx} />
 }
