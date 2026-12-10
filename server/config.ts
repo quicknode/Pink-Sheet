@@ -1,9 +1,7 @@
 import 'dotenv/config'
 
-const DEMO_RPC = 'https://docs-demo.robinhood-mainnet.quiknode.pro/'
-
 export const config = {
-  rpc: process.env.ROBINHOOD_RPC || DEMO_RPC,
+  rpc: process.env.ROBINHOOD_RPC || '',
   wss: process.env.ROBINHOOD_WSS || '',
   port: Number(process.env.PORT || 8790),
   streamsSecret: process.env.STREAMS_SECRET || '',
@@ -13,6 +11,8 @@ export const config = {
   retentionDays: Math.max(1, Number(process.env.RETENTION_DAYS || 4)),
   // dev only: "SYMBOL:MINUTES" injects one synthetic scheduled corporate action, never persisted
   demoScheduled: parseDemo(process.env.DEMO_SCHEDULED),
+  // behind a reverse proxy that overwrites x-forwarded-for, rate limits key on the client the proxy reports; otherwise on the socket
+  trustProxy: process.env.TRUST_PROXY === '1',
   chainId: 4663,
   dbPath: process.env.DB_PATH || 'pinksheet.db',
   // contracts on Robinhood Chain mainnet
@@ -23,8 +23,8 @@ export const config = {
   multicall3: '0xcA11bde05977b3631167028862bE2a173976CA11' as const,
   // ERC-7201 namespace base for robinhood.storage.ERC20Rebase (shared by every stock token implementation)
   scaledUiStorageBase: 0x395525728d1d6f4af44d273368682dd92b28e7464d750ef3212d3cb7f5959d00n,
-  usingDemoRpc: !process.env.ROBINHOOD_RPC,
 }
+if (!config.rpc) { console.error('ROBINHOOD_RPC is not set. Pink Sheet reads everything from one Quicknode Robinhood Chain Mainnet endpoint with the Stock Token API add-on; put its HTTP URL in .env (see .env.example).'); process.exit(1) }
 if (config.streamsOnly && !config.streamsSecret) throw new Error('STREAMS_ONLY=1 requires STREAMS_SECRET: the webhook is the only transfer source in that mode and must be authenticated')
 
 function parseDemo(v: string | undefined): { symbol: string; minutes: number } | null {

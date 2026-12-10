@@ -47,6 +47,6 @@ export const urls: Record<string, { url: string; keep?: boolean }> = {
   MSFT: { url: 'https://upload.wikimedia.org/wikipedia/commons/4/44/Microsoft_logo.svg', keep: true },
   MSTR: { url: 'https://icons.duckduckgo.com/ip3/strategy.com.ico' }, // Strategy (2025 rebrand): FMP still serves the MicroStrategy badge
   SOXX: { url: 'https://financialmodelingprep.com/image-stock/EWT.png' }, // the iShares wordmark, as for the other iShares funds
-  TSM: { url: 'https://commons.wikimedia.org/wiki/Special:FilePath/Tsmc-text.svg' }, // both favicon services serve a blurry 16px tsmc
-  SMCI: { url: 'https://commons.wikimedia.org/wiki/Special:FilePath/Super%20Micro%20Computer%20Logo.svg' }, // favicon is 16px and muddy
+  TSM: { url: 'https://upload.wikimedia.org/wikipedia/commons/0/07/Tsmc-text.svg' }, // both favicon services serve a blurry 16px tsmc
+  SMCI: { url: 'https://upload.wikimedia.org/wikipedia/commons/1/1d/Super_Micro_Computer_Logo.svg' }, // favicon is 16px and muddy
 }

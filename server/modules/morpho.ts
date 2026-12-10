@@ -7,7 +7,7 @@ import { parseAbiItem, decodeEventLog, type Address, type Hex } from 'viem'
 import { config } from '../config.js'
 import { rpc, rpcBatch, hexBlock, onHead } from '../rpc/client.js'
 import { tokenByAddress } from '../stock/registry.js'
-import { db, meta } from '../store/db.js'
+import { db, meta, withTransaction } from '../store/db.js'
 
 const MORPHO_DEPLOY_BLOCK = 286
 const createMarket = parseAbiItem('event CreateMarket(bytes32 indexed id, (address loanToken, address collateralToken, address oracle, address irm, uint256 lltv) marketParams)')
@@ -33,8 +33,7 @@ let backfilling = false
 let lastScanned = Number(meta.get('morpho.lastScanned') ?? 0)
 
 function ingest(logs: any[]) {
-  const tx = db.prepare('begin'); const commit = db.prepare('commit'); tx.run()
-  for (const l of logs) {
+  withTransaction(() => { for (const l of logs) {
     try {
       if (l.topics[0] === TOPIC_CREATE) {
         const { args } = decodeEventLog({ abi: [createMarket], data: l.data, topics: l.topics }) as any
@@ -45,8 +44,7 @@ function ingest(logs: any[]) {
         insBorrower.run(args.id, args.onBehalf, Number(l.blockNumber))
       }
     } catch (e) { /* skip undecodable */ }
-  }
-  commit.run()
+  } })
 }
 
 /** Scan [from, to] in 10k-block ranges, several ranges per JSON-RPC batch. */
@@ -71,7 +69,7 @@ export function startMorphoIndex() {
     try {
       if (lastScanned < MORPHO_DEPLOY_BLOCK) lastScanned = MORPHO_DEPLOY_BLOCK - 1
       if (head - lastScanned > 100_000 && !backfilling) { backfilling = true; console.log(`morpho: backfilling ${lastScanned + 1}..${head} (${((head - lastScanned) / 10_000).toFixed(0)} ranges)`) }
-      while (lastScanned < head) { const before = lastScanned; await scanRange(lastScanned + 1, head, config.usingDemoRpc ? 2 : 10); if (lastScanned === before) break }
+      while (lastScanned < head) { const before = lastScanned; await scanRange(lastScanned + 1, head, 10); if (lastScanned === before) break }
       if (backfilling && head - lastScanned < 20_000) { backfilling = false; console.log(`morpho: index ready, ${indexProgress().markets} markets, ${indexProgress().borrowers} borrowers`) }
     } catch (e) { console.error('morpho index', (e as Error).message) }
     finally { busy = false }

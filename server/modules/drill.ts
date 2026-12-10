@@ -168,8 +168,8 @@ export type DrillResult = {
 
 export async function drill(input: { scenario: string; target: string; param?: number; marketIds?: Hex[] }): Promise<DrillResult> {
   const sc = scenarios.find((s) => s.id === input.scenario); if (!sc) throw new Error('unknown scenario')
-  const param = input.param ?? sc.param?.default ?? 0
-  const symbol = input.target.toUpperCase()
+  const param = sc.param ? Math.min(sc.param.max, Math.max(sc.param.min, input.param ?? sc.param.default)) : 0
+  const symbol = input.target.toUpperCase(); if (!tokenBySymbol(symbol)) throw new Error(`unknown stock token ${symbol}`)
   const { markets: all } = await listProtocols()
   let ms = all.filter((m) => m.symbol === symbol)
   if (input.marketIds?.length) ms = ms.filter((m) => input.marketIds!.includes(m.marketId))

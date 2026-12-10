@@ -15,19 +15,10 @@ export const client = createPublicClient({ chain: robinhoodChain, transport: htt
 /** Raw JSON-RPC for methods viem does not type (qn_*, eth_simulateV1, debug_*). */
 export let endpointHealth: { ok: boolean; message: string; at: number } = { ok: true, message: '', at: 0 }
 
-// Shared endpoints (the docs demo) allow 5 requests/second; pace requests so retries are the exception.
-const PACE_MS = config.usingDemoRpc ? 230 : 0
-let nextSlot = 0
-async function pace() {
-  if (!PACE_MS) return
-  const now = Date.now(); const at = Math.max(now, nextSlot); nextSlot = at + PACE_MS
-  if (at > now) await new Promise((r) => setTimeout(r, at - now))
-}
 
 export async function rpc<T = unknown>(method: string, params: unknown[] | Record<string, unknown> = []): Promise<T> {
   let lastErr: any = null
   for (let attempt = 0; attempt < 6; attempt++) {
-    await pace()
     const res = await fetch(config.rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })
     const body = (await res.json().catch(() => ({ error: { code: -1, message: `bad response ${res.status}` } }))) as any
     // Quicknode's rate-limit reply is a bare { code, message } with no "error" wrapper
@@ -47,7 +38,6 @@ export async function rpcBatch<T = unknown>(calls: { method: string; params: unk
   if (!calls.length) return []
   let body: any = null
   for (let attempt = 0; attempt < 6; attempt++) {
-    await pace()
     const res = await fetch(config.rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(calls.map((c, i) => ({ jsonrpc: '2.0', id: i, method: c.method, params: c.params }))) })
     body = await res.json().catch(() => null)
     if (Array.isArray(body)) break
@@ -122,7 +112,7 @@ export function startHeads() {
       const b = await rpc<any>('eth_getBlockByNumber', ['latest', false])
       if (b) emit(parseHeader(b))
     } catch (e) { /* transient */ }
-    setTimeout(poll, config.wss ? 5000 : (config.usingDemoRpc ? 2500 : 500))
+    setTimeout(poll, config.wss ? 5000 : 500)
   }
   poll()
 }
@@ -141,39 +131,44 @@ export function startFinalityTags() {
       ])
       if (l && s && f) tags = { latest: Number(l.number), safe: Number(s.number), finalized: Number(f.number), at: Date.now() }
     } catch (e) { console.error('finality tags', (e as Error).message) }
-    setTimeout(tick, config.usingDemoRpc ? 12000 : 4000)
+    setTimeout(tick, 4000)
   }
   tick()
 }
 
-/** Binary search the block whose timestamp is the last one <= t. */
-const tsCache = new Map<number, number>()
+/** A Map that keeps only its newest `max` entries (insertion order), so request-driven caches cannot grow without bound. */
+export class CappedMap<K, V> extends Map<K, V> {
+  constructor(private max: number) { super() }
+  override set(k: K, v: V) { if (this.has(k)) this.delete(k); super.set(k, v); while (this.size > this.max) this.delete(this.keys().next().value as K); return this }
+}
+
+/** Block timestamps, newest 2,000 remembered. */
+const tsCache = new CappedMap<number, number>(2_000)
 export async function blockTimestamp(n: number): Promise<number> {
   const c = tsCache.get(n); if (c) return c
   const b: any = await getBlock(hexBlock(n))
   const t = Number(b.timestamp); tsCache.set(n, t); return t
 }
-const blockAtCache = new Map<number, number>()
-let persist: { get: (t: number) => number | undefined; set: (t: number, b: number) => void } | null = null
-export const setBlockAtPersistence = (p: typeof persist) => { persist = p }
+/** Block-at-time answers, in memory only (a row per distinct timestamp would let any caller grow the database). */
+const blockAtCache = new CappedMap<number, number>(2_000)
 export async function blockAtTime(t: number): Promise<number> {
-  const cached = blockAtCache.get(t) ?? persist?.get(t)
+  const cached = blockAtCache.get(t)
   if (cached) return cached
   const b = await blockAtTimeUncached(t)
-  blockAtCache.set(t, b); persist?.set(t, b)
+  blockAtCache.set(t, b)
   return b
 }
 /** First block whose timestamp is >= t. Robinhood Chain mints ~10 blocks per second, so several blocks share a timestamp;
  *  a multiplier that becomes effective at t applies from this block on, and the block before it still reports the old value. */
 export async function firstBlockAtOrAfter(t: number): Promise<number> {
   const key = -t   // separate cache namespace from blockAtTime
-  const cached = blockAtCache.get(key) ?? persist?.get(key)
+  const cached = blockAtCache.get(key)
   if (cached) return cached
   const last = await blockAtTime(t)          // last block with ts <= t
   let b = last
   while (b > 1 && (await blockTimestamp(b - 1)) >= t) b--
   if ((await blockTimestamp(b)) < t) b = last + 1
-  blockAtCache.set(key, b); persist?.set(key, b)
+  blockAtCache.set(key, b)
   return b
 }
 

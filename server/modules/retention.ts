@@ -1,6 +1,6 @@
 /**
  * Retention: the transfers table grows by roughly a million rows a day, so rows older than RETENTION_DAYS are pruned
- * every hour, in small batches so the event loop never stalls. Finality tags are sampled once a minute into `tags`
+ * every hour, in small batches so the event loop never stalls. Drill results age out on the same schedule. Finality tags are sampled once a minute into `tags`
  * (pruned on the same schedule) so a past edition can report the lag that was true at its block.
  */
 import { statSync } from 'node:fs'
@@ -9,7 +9,7 @@ import { config } from '../config.js'
 import { latestHead, finalityTags } from '../rpc/client.js'
 
 const BATCH = 20_000
-let last: { at: number; deleted: number; tagsDeleted: number; bytesBefore: number; bytesAfter: number; ms: number } | null = null
+let last: { at: number; deleted: number; tagsDeleted: number; drillsDeleted: number; bytesBefore: number; bytesAfter: number; ms: number } | null = null
 
 const fileBytes = () => { let n = 0; for (const f of [config.dbPath, `${config.dbPath}-wal`]) { try { n += statSync(f).size } catch { /* no file */ } } return n }
 export const dbBytes = fileBytes
@@ -25,9 +25,10 @@ export async function prune() {
   // one batch per turn of the event loop, so requests and the head stream keep flowing during a large prune
   for (;;) { const r = del.run(cutoff, fin, BATCH); deleted += Number(r.changes); if (Number(r.changes) < BATCH) break; await new Promise((r) => setImmediate(r)) }
   const tagsDeleted = Number(db.prepare('delete from tags where ts < ?').run(cutoff).changes)
+  const drillsDeleted = Number(db.prepare('delete from drills where createdAt < ?').run(cutoff * 1000).changes)
   db.exec('pragma incremental_vacuum; pragma wal_checkpoint(TRUNCATE);')
-  last = { at: Date.now(), deleted, tagsDeleted, bytesBefore: before, bytesAfter: fileBytes(), ms: Date.now() - t0 }
-  console.log(`retention: pruned ${deleted} transfers and ${tagsDeleted} tag samples older than ${config.retentionDays} d in ${last.ms} ms; db ${(before / 1e6).toFixed(0)} MB -> ${(last.bytesAfter / 1e6).toFixed(0)} MB`)
+  last = { at: Date.now(), deleted, tagsDeleted, drillsDeleted, bytesBefore: before, bytesAfter: fileBytes(), ms: Date.now() - t0 }
+  console.log(`retention: pruned ${deleted} transfers, ${tagsDeleted} tag samples and ${drillsDeleted} drills older than ${config.retentionDays} d in ${last.ms} ms; db ${(before / 1e6).toFixed(0)} MB -> ${(last.bytesAfter / 1e6).toFixed(0)} MB`)
   return last
 }
 

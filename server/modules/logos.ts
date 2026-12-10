@@ -1,5 +1,5 @@
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, basename } from 'node:path'
 import sharp from 'sharp'
 import { domains, skipTicker, urls } from '../stock/logo-overrides.js'
 
@@ -16,22 +16,43 @@ const pending = new Map<string, Promise<Buffer | null>>()
 const SIZE = 64
 const RETRY_MS = 6 * 3600 * 1000
 
-const fetchImage = async (url: string) => {
+const MAX_BYTES = 1024 * 1024
+/** Read a response body with a running byte cap, so a chunked or lying Content-Length cannot buffer more than 1 MB. */
+const readCapped = async (r: Response): Promise<Buffer | null> => {
+  if (!r.body) return null
+  const reader = r.body.getReader(); const chunks: Uint8Array[] = []; let total = 0
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break
+    total += value.byteLength; if (total > MAX_BYTES) { await reader.cancel().catch(() => {}); return null }
+    chunks.push(value)
+  }
+  return Buffer.concat(chunks)
+}
+/** Fetch one candidate image: no redirects (a source may not send us to another host), capped at 1 MB while streaming,
+ *  with a timeout. The format is decided by sharp's own metadata read: SVG is accepted only when `allowSvg` (the curated
+ *  override list), never from the ticker or favicon services, so untrusted vector input never reaches librsvg. */
+export const fetchImage = async (url: string, allowSvg: boolean) => {
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(12000), headers: { accept: 'image/*', 'user-agent': 'PinkSheet/1.0 (company mark fetch)' } })
+    const r = await fetch(url, { signal: AbortSignal.timeout(12000), redirect: 'error', headers: { accept: 'image/*', 'user-agent': 'PinkSheet/1.0 (company mark fetch)' } })
     if (!r.ok) return null
     const type = r.headers.get('content-type') ?? ''
     if (!type.startsWith('image/')) return null
-    const buf = Buffer.from(await r.arrayBuffer())
-    return buf.length >= 100 ? buf : null
+    const declared = Number(r.headers.get('content-length') ?? 0); if (declared > MAX_BYTES) return null
+    const buf = await readCapped(r)
+    if (!buf || buf.length < 100) return null
+    let format: string | undefined
+    try { format = (await sharp(buf, { limitInputPixels: 16_000_000 }).metadata()).format } catch { return null }
+    const ok = new Set(['png', 'jpeg', 'webp', 'gif', 'avif', 'heif', 'tiff', ...(allowSvg ? ['svg'] : [])])
+    if (!format || !ok.has(format)) { console.error(`logo: rejected ${format ?? 'unknown'} from ${allowSvg ? 'an override' : 'a non-override source'} ${url}`); return null }
+    return buf
   } catch { return null }
 }
 
 /** Decode, fit to 64px, key out an opaque background, and reject blanks and filled blocks. */
 export const normalise = async (input: Buffer, keep = false): Promise<Buffer | null> => {
-  let raw: Buffer; let info: sharp.OutputInfo
+  let raw: Buffer; let info: { width: number; height: number }
   try {
-    ({ data: raw, info } = await sharp(input, { animated: false }).ensureAlpha().resize(SIZE, SIZE, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).raw().toBuffer({ resolveWithObject: true }))
+    ({ data: raw, info } = await sharp(input, { animated: false, limitInputPixels: 16_000_000 }).ensureAlpha().resize(SIZE, SIZE, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).raw().toBuffer({ resolveWithObject: true }))
   } catch { return null }
   const w = info.width, h = info.height, px = w * h
   const at = (x: number, y: number) => (y * w + x) * 4
@@ -95,12 +116,12 @@ const candidates = (symbol: string): [string, string, boolean][] => {
 }
 
 const resolve = async (symbol: string): Promise<Buffer | null> => {
-  const file = join(dir, `${symbol}.png`)
+  const file = join(dir, `${basename(symbol)}.png`)
   const e = index[symbol]
   if (e && e.source !== 'none' && existsSync(file)) return readFileSync(file)
   if (e && e.source === 'none' && Date.now() - e.at < RETRY_MS) return null
   for (const [source, url, keep] of candidates(symbol)) {
-    const raw = await fetchImage(url); if (!raw) continue
+    const raw = await fetchImage(url, source === 'override'); if (!raw) continue
     const png = await normalise(raw, keep); if (!png) continue
     writeFileSync(file, png); index[symbol] = { source, at: Date.now() }; saveIndex()
     return png

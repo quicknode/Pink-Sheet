@@ -41,3 +41,14 @@ export const meta = {
   get: (k: string): string | undefined => (db.prepare('select v from meta where k = ?').get(k) as any)?.v,
   set: (k: string, v: string) => db.prepare('insert into meta(k, v) values(?, ?) on conflict(k) do update set v = excluded.v').run(k, v),
 }
+
+/** Run `fn` inside one transaction. Any throw rolls the transaction back and is rethrown, so a bad row can never leave
+ *  the connection stuck mid-transaction (which would make every later `begin` fail and stall the collector for good). */
+export function withTransaction<T>(fn: () => T): T {
+  db.exec('begin')
+  try { const out = fn(); db.exec('commit'); return out }
+  catch (e) {
+    try { db.exec('rollback') } catch (re) { console.error('rollback failed', (re as Error).message) }
+    throw e
+  }
+}

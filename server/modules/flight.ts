@@ -7,7 +7,7 @@ import { parseAbiItem, type Address, type Hex, decodeEventLog } from 'viem'
 import { rpc, client, hexBlock, onHead, latestHead, finalityTags, blockTimestamp } from '../rpc/client.js'
 import { allTokens, tokenByAddress, hasStockTokenApi } from '../stock/registry.js'
 import { getOracleHealth, getTransactionFinality, type FeedHealth } from '../stock/api.js'
-import { db, meta } from '../store/db.js'
+import { db, meta, withTransaction } from '../store/db.js'
 import { config } from '../config.js'
 
 const transferEvent = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)')
@@ -15,6 +15,8 @@ const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a
 
 export type Transfer = { txHash: Hex; logIndex: number; block: number; ts: number; token: Address; symbol: string; from: Address; to: Address; raw: string; shares: number; usd: number | null }
 export type FlightRow = Transfer & { stage: 'SOFT' | 'POSTED' | 'SAFE' | 'FINALIZED'; ageSeconds: number }
+/** One log as validated by the webhook (eth_getLogs shape, hex or numeric block fields). */
+export type StreamLog = { address: string; topics: string[]; data: string; blockNumber: string | number; logIndex: string | number; transactionHash: string; blockTimestamp: string | number }
 
 const ins = db.prepare('insert or ignore into transfers(txHash, logIndex, block, ts, token, symbol, fromAddr, toAddr, raw, shares, usd) values (?,?,?,?,?,?,?,?,?,?,?)')
 let prices = new Map<string, { usd: number; multiplier: bigint }>()   // by token address (lowercase)
@@ -35,9 +37,7 @@ async function refreshPrices() {
     }
     prices = next
     // value any rows that were collected before a price was known
-    const tx = db.prepare('begin'); const commit = db.prepare('commit'); tx.run()
-    for (const [addr, p] of next) fillUsd.run(p.usd, tokenByAddress(addr)!.address)
-    commit.run()
+    withTransaction(() => { for (const [addr, p] of next) fillUsd.run(p.usd, tokenByAddress(addr)!.address) })
   } catch (e) { console.error('refreshPrices', (e as Error).message) }
 }
 export const priceOf = (token: string) => prices.get(token.toLowerCase())
@@ -59,25 +59,24 @@ async function scan(from: number, to: number) {
     const p = prices.get(t.address.toLowerCase())
     rows.push({ txHash: l.transactionHash, logIndex: Number(l.logIndex), block, ts, token: t.address, symbol: t.symbol, from: args.from as Address, to: args.to as Address, raw: raw.toString(), shares, usd: p ? shares * p.usd : null })
   }
-  const tx = db.prepare('begin'); const commit = db.prepare('commit')
-  tx.run(); for (const r of rows) ins.run(r.txHash, r.logIndex, r.block, r.ts, r.token, r.symbol, r.from, r.to, r.raw, r.shares, r.usd); commit.run()
+  withTransaction(() => { for (const r of rows) ins.run(r.txHash, r.logIndex, r.block, r.ts, r.token, r.symbol, r.from, r.to, r.raw, r.shares, r.usd) })
   return rows.length
 }
 
 /** Logs delivered by a Quicknode Stream (eth_getLogs shape). Transfers of non-stock tokens are dropped here. */
-export async function ingestFromStream(logs: any[]) {
+export async function ingestFromStream(logs: StreamLog[]) {
   const rows: Transfer[] = []
   for (const l of logs) {
     if (l.topics?.[0] !== TRANSFER_TOPIC) continue
     const t = tokenByAddress(l.address); if (!t) continue
-    const { args } = decodeEventLog({ abi: [transferEvent], data: l.data, topics: l.topics })
-    const block = Number(l.blockNumber); const ts = l.blockTimestamp ? Number(l.blockTimestamp) : await blockTimestamp(block)
+    const { args } = decodeEventLog({ abi: [transferEvent], data: l.data as Hex, topics: l.topics as [Hex, ...Hex[]] })
+    const block = Number(l.blockNumber); const ts = Number(l.blockTimestamp)   // the Streams filter carries the block timestamp, so a delivery never costs a header read
     const raw = args.value as bigint; const shares = Number((raw * t.multiplier) / 10n ** 18n) / 1e18; const p = prices.get(t.address.toLowerCase())
-    rows.push({ txHash: l.transactionHash, logIndex: Number(l.logIndex), block, ts, token: t.address, symbol: t.symbol, from: args.from as Address, to: args.to as Address, raw: raw.toString(), shares, usd: p ? shares * p.usd : null })
+    rows.push({ txHash: l.transactionHash as Hex, logIndex: Number(l.logIndex), block, ts, token: t.address, symbol: t.symbol, from: args.from as Address, to: args.to as Address, raw: raw.toString(), shares, usd: p ? shares * p.usd : null })
   }
-  const tx = db.prepare('begin'); const commit = db.prepare('commit')
-  tx.run(); for (const r of rows) ins.run(r.txHash, r.logIndex, r.block, r.ts, r.token, r.symbol, r.from, r.to, r.raw, r.shares, r.usd); commit.run()
-  return rows.length
+  let stored = 0
+  withTransaction(() => { for (const r of rows) stored += Number(ins.run(r.txHash, r.logIndex, r.block, r.ts, r.token, r.symbol, r.from, r.to, r.raw, r.shares, r.usd).changes) })
+  return stored
 }
 
 export function startFlight() {
@@ -86,7 +85,7 @@ export function startFlight() {
   let lastRun = 0
   if (config.streamsOnly) { console.log('flight: transfers arrive via Streams webhook, log polling off'); return }
   onHead(async (h) => {
-    if (scanning || Date.now() - lastRun < (config.usingDemoRpc ? 8000 : 2500)) return
+    if (scanning || Date.now() - lastRun < 2500) return
     scanning = true; lastRun = Date.now()
     try {
       if (!lastScanned) lastScanned = h.number - BACKFILL_BLOCKS
