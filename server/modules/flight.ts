@@ -76,6 +76,12 @@ export async function ingestFromStream(logs: StreamLog[]) {
   }
   let stored = 0
   withTransaction(() => { for (const r of rows) stored += Number(ins.run(r.txHash, r.logIndex, r.block, r.ts, r.token, r.symbol, r.from, r.to, r.raw, r.shares, r.usd).changes) })
+  // In Streams-only mode the delivery is the collector, so the highest delivered block is the scanned boundary that
+  // /api/health reports as collector lag. Left to the poller otherwise, so it never skips a range the Stream covered.
+  if (config.streamsOnly) {
+    let top = 0; for (const l of logs) { const b = Number(l.blockNumber); if (b > top) top = b }
+    if (top > lastScanned) { lastScanned = top; meta.set('flight.lastScanned', String(lastScanned)) }
+  }
   return stored
 }
 

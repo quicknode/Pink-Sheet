@@ -9,7 +9,7 @@ services:
       - PORT=8790
       - DB_PATH=/app/data/pinksheet.db
     ports:
-      - "127.0.0.1:8791:8790" # host 8791 (8790 on the Quicknode box belongs to Styx); only Caddy talks to it, only /api/* and /webhooks/* are routed
+      - "127.0.0.1:8791:8790" # only the reverse proxy talks to it; it routes /api/* (with the proxy secret) and /webhooks/streams
     volumes:
       - pinksheet-data:/app/data
     user: "node"

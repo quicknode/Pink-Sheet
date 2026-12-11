@@ -39,9 +39,9 @@ The first start builds an index of Morpho Blue markets and borrowers from the ch
 
 ## Deploying
 
-Two halves, deployed separately, the same shape as [Styx](https://github.com/quicknode/Styx): the API in one container on a box, the web on Vercel, and a shared secret so that only the Vercel proxy can reach the API.
+Two halves, deployed separately, the same shape as [Styx](https://github.com/quicknode/Styx): the API in one container on a host that stays on, the web on Vercel, and a shared secret so that only the Vercel proxy can reach the API.
 
-**The API on a box.** It keeps a WebSocket open and a SQLite file on disk, so it needs a host that stays on. One container from the `Dockerfile`, API only, running as the unprivileged `node` user on a read-only filesystem with every capability dropped; the data volume is the only writable path:
+**The API.** It keeps a WebSocket open and a SQLite file on disk. One container from the `Dockerfile`, API only, running as the unprivileged `node` user on a read-only filesystem with every capability dropped; the data volume is the only writable path:
 
 ```sh
 cp .env.example .env            # the Quicknode endpoint, PINKSHEET_PROXY_SECRET, LOGO_REFRESH_SECRET (openssl rand -hex 32 each)
@@ -50,10 +50,10 @@ docker compose up -d --build    # listens on 127.0.0.1:8791, data on the pinkshe
 docker exec pinksheet wget -qO- http://127.0.0.1:8790/api/health
 ```
 
-Put Caddy (or any proxy that compresses and terminates TLS) in front of it. A hostname is needed for a certificate; if the box has none, [sslip.io](https://sslip.io) resolves `<ip-with-dashes>.sslip.io` to the IP with no DNS work. Only `/api/*` and `/webhooks/streams` are routed, and `/api/*` only when the request carries the proxy secret, so the API is unreachable except through the Vercel middleware:
+Put a reverse proxy that terminates TLS and compresses in front of it. Route only `/api/*` and `/webhooks/streams`, and `/api/*` only when the request carries the proxy secret, so the API is unreachable except through the Vercel middleware. With Caddy, which fetches its own certificate:
 
 ```
-203-0-113-10.sslip.io {
+api.example.com {
         encode zstd gzip
         handle /api/* {
                 @proxy header X-Pinksheet-Proxy <PINKSHEET_PROXY_SECRET>
@@ -73,19 +73,19 @@ Put Caddy (or any proxy that compresses and terminates TLS) in front of it. A ho
 }
 ```
 
-The nested `handle` blocks matter: Caddy evaluates a bare `respond 403` before `reverse_proxy` whatever order they are written in. Lock the file down (`chown root:caddy /etc/caddy/Caddyfile && chmod 640 /etc/caddy/Caddyfile`), `caddy validate --config /etc/caddy/Caddyfile`, then `systemctl reload caddy`. The server checks the same secret again in constant time and refuses `/api` without it (loopback inside the container is exempt so the Docker health check works), rate limits the expensive routes itself (`POST /api/drill` six runs per client per ten minutes and two at a time, `/api/block-at` and `/api/wallet/:addr` sixty a minute, 600 a minute across `/api`, 120 a minute on past-block reads and transaction lookups, at most 200 live SSE connections), clamps every numeric parameter, and only accepts symbols that are in the registry. The limiter keys on the visitor address the middleware reports in `x-pinksheet-client-ip`, which is honoured only on requests that carry the proxy secret, so one busy visitor cannot lock the others out and nobody can spoof the header. The Streams webhook answers 404 until `STREAMS_SECRET` is set, compares the secret in constant time, validates every log before storing it, and caps deliveries at 2 MB. `GET /api/logo/<SYM>?refresh` needs `LOGO_REFRESH_SECRET` in `x-pinksheet-refresh-secret` and is refused while that is unset. Drill results age out with `RETENTION_DAYS`. `GET /api/health` returns 200 while the head is fresh and 503 otherwise, with the collector lag, the database size, the retention settings and whether a Stream is delivering. Transfers and tag samples older than `RETENTION_DAYS` (default 4) are pruned every hour and the file is vacuumed incrementally, so disk use stays flat at roughly 350 MB a day of retention.
+The nested `handle` blocks matter: Caddy evaluates a bare `respond 403` before `reverse_proxy` whatever order they are written in. Keep the Caddyfile readable by root and the Caddy user only, validate it, then reload. The server checks the same secret again in constant time and refuses `/api` without it (loopback inside the container is exempt so the Docker health check works), rate limits the expensive routes itself (`POST /api/drill` six runs per client per ten minutes and two at a time, `/api/block-at` and `/api/wallet/:addr` sixty a minute, 600 a minute across `/api`, 120 a minute on past-block reads and transaction lookups, at most 200 live SSE connections), clamps every numeric parameter, and only accepts symbols that are in the registry. The limiter keys on the visitor address the middleware reports in `x-pinksheet-client-ip`, which is honoured only on requests that carry the proxy secret, so one busy visitor cannot lock the others out and nobody can spoof the header. The Streams webhook answers 404 until `STREAMS_SECRET` is set, compares the secret in constant time, validates every log before storing it, and caps deliveries at 2 MB. `GET /api/logo/<SYM>?refresh` needs `LOGO_REFRESH_SECRET` in `x-pinksheet-refresh-secret` and is refused while that is unset. `GET /api/health` returns 200 while the head is fresh and 503 otherwise, with the collector lag, the database size, the retention settings and whether a Stream is delivering. Transfers and tag samples older than `RETENTION_DAYS` (default 4) are pruned every hour and the file is vacuumed incrementally, so disk use stays flat at roughly 350 MB a day of retention; drill results age out with it.
 
-**The web on Vercel.** `vercel.json` builds `web/` and `middleware.ts` proxies every `/api` request to the box. Set two variables in the Vercel project: `PINKSHEET_API_ORIGIN`, the box's HTTPS origin (for example `https://203-0-113-10.sslip.io`), and `PINKSHEET_PROXY_SECRET`, marked sensitive, the same value as in the box's `.env` and Caddyfile. The middleware drops any `x-pinksheet-proxy` or `x-pinksheet-client-ip` header a visitor sent, sets the secret and the visitor's address, and rewrites. Browsers only ever talk to Vercel, so the box's address stays out of the page and out of this repository. The proxy streams, so the live updates at `/api/stream` pass through.
+**The web on Vercel.** `vercel.json` builds `web/` and `middleware.ts` proxies every `/api` request to the API. Set two variables in the Vercel project: `PINKSHEET_API_ORIGIN`, the API's HTTPS origin (`https://api.example.com`), and `PINKSHEET_PROXY_SECRET`, marked sensitive, the same value as in the API's `.env` and the proxy config. The middleware drops any `x-pinksheet-proxy` or `x-pinksheet-client-ip` header a visitor sent, sets the secret and the visitor's address, and rewrites. Browsers only ever talk to Vercel, so the API's address stays out of the page and out of this repository. The rewrite streams, so the live updates at `/api/stream` pass through.
 
-**Then Streams.** Once the box has its HTTPS URL, deliver transfers and Morpho events through a [Quicknode Stream](https://www.quicknode.com/streams) instead of polling `eth_getLogs` on every head:
+**Then Streams.** Once the API has its HTTPS URL, deliver transfers and Morpho events through a [Quicknode Stream](https://www.quicknode.com/streams) instead of polling `eth_getLogs` on every head. Robinhood Chain produces blocks in under a second, so an open-ended Stream needs a batch size of at least five with elastic batching, which delivers as soon as blocks arrive; the script sets both, plus the `x-pinksheet-secret` header the webhook checks:
 
 ```sh
-QN_API_KEY=... STREAMS_WEBHOOK_URL=https://203-0-113-10.sslip.io/webhooks/streams STREAMS_SECRET=... node scripts/create-stream.mjs
+QN_API_KEY=... STREAMS_WEBHOOK_URL=https://api.example.com/webhooks/streams STREAMS_SECRET=... node scripts/create-stream.mjs [start_block]
 ```
 
-or from the CLI, `qn stream create --network robinhood-mainnet --dataset logs --filter-file scripts/streams-filter.js --filter-language javascript --webhook https://203-0-113-10.sslip.io/webhooks/streams --end -1`; `qn stream test-filter` checks the filter against any block first. The webhook checks the `x-pinksheet-secret` header against `STREAMS_SECRET`. When `/api/health` shows `streams.delivering: true`, set `STREAMS_ONLY=1` (which requires `STREAMS_SECRET`) and restart to stop the polling collector.
+`qn stream test-filter --network robinhood-mainnet --dataset logs --block <n> --filter-file scripts/streams-filter.js --filter-language javascript` checks the filter against any block first. `qn stream create` has no flag for custom headers, so if you create the Stream with the CLI or the dashboard, add the `x-pinksheet-secret` header to the webhook destination afterwards; without it every delivery is refused with 401 and the Stream terminates after its retries. When `/api/health` shows `streams.delivering: true`, set `STREAMS_ONLY=1` (which requires `STREAMS_SECRET`) and restart to stop the polling collector.
 
-**Checks.** `docker exec pinksheet id -u` is not 0. From outside, `https://<host>/api/status` without the header answers 403 and port 8791 is filtered. The Vercel site loads, the live updates tick, a drill runs, and after six drills a second person on another network can still run one.
+**Checks.** `docker exec pinksheet id -u` is not 0. From outside, `/api/status` without the header answers 403, with it 200, and port 8791 is filtered. The Vercel site loads, the live updates tick, a drill runs, and after six drills a second person on another network can still run one.
 
 **Without Docker.** `npm run build:server` compiles the server to `dist/` and `npm run start` runs it with plain Node; `npm run build` produces the static web in `web/dist`, which expects `/api` on the same origin.
 
