@@ -11,8 +11,11 @@ export const config = {
   retentionDays: Math.max(1, Number(process.env.RETENTION_DAYS || 4)),
   // dev only: "SYMBOL:MINUTES" injects one synthetic scheduled corporate action, never persisted
   demoScheduled: parseDemo(process.env.DEMO_SCHEDULED),
-  // behind a reverse proxy that overwrites x-forwarded-for, rate limits key on the client the proxy reports; otherwise on the socket
-  trustProxy: process.env.TRUST_PROXY === '1',
+  // set when a proxy (the Vercel middleware) fronts the API: /api then answers only requests carrying it in x-pinksheet-proxy,
+  // and rate limits key on the visitor address the proxy reports in x-pinksheet-client-ip instead of the socket
+  proxySecret: process.env.PINKSHEET_PROXY_SECRET || '',
+  // authorises /api/logo/<SYM>?refresh (x-pinksheet-refresh-secret); refresh is refused while unset
+  logoRefreshSecret: process.env.LOGO_REFRESH_SECRET || '',
   chainId: 4663,
   dbPath: process.env.DB_PATH || 'pinksheet.db',
   // contracts on Robinhood Chain mainnet

@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { streamSSE } from 'hono/streaming'
 import { timingSafeEqual } from 'node:crypto'
+import { isIP } from 'node:net'
 import { z } from 'zod'
 import { serve } from '@hono/node-server'
 import { isAddress, isHex, type Address, type Hex } from 'viem'
@@ -37,14 +38,22 @@ const SYMBOL_RE = /^[A-Za-z0-9.]{1,12}$/
 /** A listed symbol or null. Nothing outside the registry reaches an RPC, a logo fetch or a drill. */
 const listed = (s: string | undefined) => (s && SYMBOL_RE.test(s) ? tokenBySymbol(s) : undefined) ?? null
 
-/** Fixed-window per-client limiter: `max` hits per `windowMs`, keyed by the proxy-supplied address or the socket. */
-/** The client address for rate limiting: the socket, or behind a trusted proxy the rightmost x-forwarded-for entry (the one the proxy appended). */
-const clientIp = (c: any): string => {
-  const sock = c.env?.incoming?.socket?.remoteAddress || 'local'
-  if (!config.trustProxy) return sock
-  const xff = (c.req.header('x-forwarded-for') ?? '').split(',').map((s: string) => s.trim()).filter(Boolean)
-  return xff[xff.length - 1] || sock
+/** Constant-time check of a header against a configured secret; false when either is missing. */
+const safeEq = (given: string | undefined, expected: string) => {
+  if (!expected || !given) return false
+  const a = Buffer.from(given), b = Buffer.from(expected)
+  return a.length === b.length && timingSafeEqual(a, b)
 }
+/** True when the request carries the proxy secret, i.e. it came through the Vercel middleware. */
+const proxyOk = (c: any) => safeEq(c.req.header('x-pinksheet-proxy'), config.proxySecret)
+const socketIp = (c: any): string => c.env?.incoming?.socket?.remoteAddress || 'local'
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
+/** The client address for rate limiting: the visitor address the authenticated proxy reports, otherwise the socket. */
+const clientIp = (c: any): string => {
+  if (proxyOk(c)) { const ip = c.req.header('x-pinksheet-client-ip') ?? ''; if (isIP(ip)) return ip }
+  return socketIp(c)
+}
+/** Fixed-window per-client limiter: `max` hits per `windowMs`, keyed by clientIp. */
 const limiter = (max: number, windowMs: number) => {
   const hits = new CappedMap<string, { n: number; until: number }>(5_000)
   return async (c: any, next: () => Promise<void>) => {
@@ -56,6 +65,11 @@ const limiter = (max: number, windowMs: number) => {
   }
 }
 
+// With a proxy secret configured, /api answers only the proxy or loopback inside the container (the Docker health check).
+app.use('/api/*', async (c, next) => {
+  if (config.proxySecret && !proxyOk(c) && !LOOPBACK.has(socketIp(c))) return c.json({ error: 'forbidden' }, 403)
+  await next()
+})
 // backstop for every API route, then a tighter limit on anything that reads the chain at an arbitrary past block
 app.use('/api/*', limiter(600, 60_000))
 const historic = limiter(120, 60_000)
@@ -168,8 +182,8 @@ app.get('/api/wallet/:addr', limiter(60, 60_000), async (c) => {
 
 app.get('/api/logo/:symbol', async (c) => {
   const t = listed(c.req.param('symbol')); if (!t) return c.body(null, 404, { 'cache-control': 'public, max-age=3600' })
-  // re-resolving a mark is an operator action (after editing the override map): it needs the shared secret
-  if (c.req.query('refresh') != null) { if (!secretOk(c.req.header('x-pinksheet-secret'))) return bad(c, 'refresh needs the operator secret', 403); forgetLogo(t.symbol) }
+  // re-resolving a mark is an operator action (after editing the override map): it needs its own secret, refused while none is set
+  if (c.req.query('refresh') != null) { if (!safeEq(c.req.header('x-pinksheet-refresh-secret'), config.logoRefreshSecret)) return bad(c, 'refresh needs the logo refresh secret', 403); forgetLogo(t.symbol) }
   const png = await logoFor(t.symbol)
   if (!png) return c.body(null, 404, { 'cache-control': 'public, max-age=3600' })
   return c.body(new Uint8Array(png), 200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=604800, immutable' })
@@ -213,11 +227,7 @@ app.post('/api/drill', limiter(6, 600_000), bodyLimit({ maxSize: 8 * 1024 }), as
 
 // Quicknode Streams delivery: logs filtered by scripts/streams-filter.js, posted here.
 // Closed (404) unless STREAMS_SECRET is configured; the secret is compared in constant time; every log is validated before it is stored.
-const secretOk = (given: string | undefined) => {
-  if (!config.streamsSecret || !given) return false
-  const a = Buffer.from(given), b = Buffer.from(config.streamsSecret)
-  return a.length === b.length && timingSafeEqual(a, b)
-}
+const secretOk = (given: string | undefined) => safeEq(given, config.streamsSecret)
 const hex = (n: number) => z.string().regex(new RegExp(`^0x[0-9a-fA-F]{${n}}$`))
 const hexOrInt = z.union([z.string().regex(/^0x[0-9a-fA-F]{1,16}$/), z.number().int().nonnegative()])
 const streamLog = z.object({

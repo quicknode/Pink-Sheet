@@ -4,14 +4,23 @@ services:
     build: .
     container_name: pinksheet
     restart: unless-stopped
-    env_file: .env            # the Quicknode endpoint, never committed
+    env_file: .env            # the Quicknode endpoint and the secrets, never committed
     environment:
       - PORT=8790
       - DB_PATH=/app/data/pinksheet.db
     ports:
-      - "127.0.0.1:8790:8790" # put a reverse proxy with compression in front; only /api/* and /webhooks/* need to be public
+      - "127.0.0.1:8791:8790" # host 8791 (8790 on the Quicknode box belongs to Styx); only Caddy talks to it, only /api/* and /webhooks/* are routed
     volumes:
       - pinksheet-data:/app/data
+    user: "node"
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
     mem_limit: 1g
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
 volumes:
   pinksheet-data:
