@@ -205,4 +205,4 @@ docs/screenshots/
 
 ## Credits
 
-Built by [Quicknode](https://www.quicknode.com) on Robinhood Chain. Not affiliated with or endorsed by Robinhood, Morpho or Chainlink. Contract addresses from the Robinhood Chain and Morpho documentation. Company marks belong to their owners.
+Built by [Quicknode](https://www.quicknode.com) on Robinhood Chain. Not affiliated with or endorsed by Robinhood, Morpho or Chainlink. Contract addresses from the Robinhood Chain and Morpho documentation. Company marks belong to their owners. Newsreader and Source Sans 3 are used under the SIL Open Font License 1.1; the license texts ship next to the font files in `web/public/fonts/`. Code is MIT.

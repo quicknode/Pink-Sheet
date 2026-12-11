@@ -105,7 +105,10 @@ export const normalise = async (input: Buffer, keep = false): Promise<Buffer | n
 }
 
 const ticker = (s: string) => `https://financialmodelingprep.com/image-stock/${encodeURIComponent(s)}.png`
-const favicon = (d: string) => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=128`
+/** Google's favicon service, hit at gstatic directly: the www.google.com/s2 front door always 301s there and we refuse redirects.
+ *  fallback_opts matters: with it a real domain answers 200 and an unknown one 404 (the globe placeholder ships as a 404). */
+const favicon = (d: string) =>
+  `https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=${encodeURIComponent(`http://${d}`)}&size=128`
 
 const candidates = (symbol: string): [string, string, boolean][] => {
   const out: [string, string, boolean][] = []
