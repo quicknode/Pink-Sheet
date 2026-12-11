@@ -11,7 +11,10 @@ const body = {
   filter_function: Buffer.from(filter).toString('base64'),
   region: 'usa_east',
   start_range: process.argv[2] ? Number(process.argv[2]) : -1,
-  dataset_batch_size: 1,
+  end_range: -1,
+  // sub-second blocks: Streams requires a batch of at least 5 for an open-ended stream; elastic batching delivers as soon as blocks arrive
+  dataset_batch_size: 5,
+  elastic_batch_enabled: true,
   include_stream_metadata: 'body',
   destination: 'webhook',
   fix_block_reorgs: 0,
